@@ -22,7 +22,9 @@ Recent Flutter SDKs (seen with 3.47) rewrite `pubspec.lock` on `pub get` and `an
 
 - `main.dart` launches `GameBoard` (`lib/ui/screens/game_board.dart`). `lib/ui/screens/chess_board.dart` is an unused, empty placeholder.
 - `test/chess_game_test.dart` tests the rules, including perft (move counts compared with published numbers). `test/widget_test.dart` plays games by tapping the real app and checks that the whole board is reachable at several screen sizes.
-- `flutter_screenutil` is a declared dependency but is not used anywhere.
+- `flutter_screenutil` and `cupertino_icons` are declared dependencies but are not used anywhere.
+- Material widgets come from `package:material_ui/material_ui.dart`. `package:flutter/material.dart` is deprecated, so don't import it.
+- Keep Gradle, the Android Gradle plugin and Kotlin (`android/settings.gradle`, `gradle-wrapper.properties`) within what Flutter supports, not simply the newest: see `maxKnownAndSupported*` in the SDK's `flutter_tools/lib/src/android/gradle_utils.dart`.
 
 ## Architecture
 

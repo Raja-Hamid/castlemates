@@ -4,9 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Reads an algebraic square name, e.g. "e4".
 BoardSquare sq(String name) => (
-      row: 8 - int.parse(name[1]),
-      column: name.codeUnitAt(0) - 'a'.codeUnitAt(0),
-    );
+  row: 8 - int.parse(name[1]),
+  column: name.codeUnitAt(0) - 'a'.codeUnitAt(0),
+);
 
 String name(BoardSquare square) =>
     '${String.fromCharCode('a'.codeUnitAt(0) + square.column)}'
@@ -18,8 +18,11 @@ Set<String> movesFrom(ChessGame game, String from) =>
 /// Plays moves written as "e2e4 e7e5", failing on an illegal one.
 void play(ChessGame game, String moves) {
   for (final move in moves.split(' ')) {
-    expect(game.move(sq(move.substring(0, 2)), sq(move.substring(2))), isTrue,
-        reason: move);
+    expect(
+      game.move(sq(move.substring(0, 2)), sq(move.substring(2))),
+      isTrue,
+      reason: move,
+    );
   }
 }
 
@@ -37,9 +40,10 @@ int perft(ChessGame game, int depth) {
       continue;
     }
     for (final to in moves) {
-      for (final promoteTo in game.isPromotion(from, to)
-          ? ChessGame.promotionChoices
-          : const [null]) {
+      for (final promoteTo
+          in game.isPromotion(from, to)
+              ? ChessGame.promotionChoices
+              : const [null]) {
         final next = ChessGame.copy(game);
         expect(next.move(from, to, promoteTo: promoteTo), isTrue);
         count += perft(next, depth - 1);
@@ -53,8 +57,9 @@ void main() {
   group('move counts match published perft results', () {
     test('starting position', () {
       expect(
-          [for (var depth = 1; depth <= 4; depth++) perft(ChessGame(), depth)],
-          [20, 400, 8902, 197281]);
+        [for (var depth = 1; depth <= 4; depth++) perft(ChessGame(), depth)],
+        [20, 400, 8902, 197281],
+      );
     });
 
     // Positions chosen to stress castling, en passant, promotion and pins.
@@ -62,27 +67,27 @@ void main() {
     for (final (fen, counts) in [
       (
         'r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1',
-        [48, 2039, 97862]
+        [48, 2039, 97862],
       ),
       ('8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1', [14, 191, 2812, 43238]),
       (
         'r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1',
-        [6, 264, 9467]
+        [6, 264, 9467],
       ),
       (
         'rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8',
-        [44, 1486, 62379]
+        [44, 1486, 62379],
       ),
       (
         'r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10',
-        [46, 2079, 89890]
+        [46, 2079, 89890],
       ),
     ]) {
       test(fen, () {
         final game = ChessGame.fromFen(fen);
         expect([
           for (var depth = 1; depth <= counts.length; depth++)
-            perft(game, depth)
+            perft(game, depth),
         ], counts);
       });
     }
@@ -111,8 +116,10 @@ void main() {
     test('a pinned piece may only move along the pin', () {
       final game = ChessGame.fromFen('4k3/4r3/8/8/8/8/4R3/4K3 w');
       expect(movesFrom(game, 'e2'), {'e3', 'e4', 'e5', 'e6', 'e7'});
-      expect(movesFrom(ChessGame.fromFen('4k3/4r3/8/8/8/8/4N3/4K3 w'), 'e2'),
-          isEmpty);
+      expect(
+        movesFrom(ChessGame.fromFen('4k3/4r3/8/8/8/8/4N3/4K3 w'), 'e2'),
+        isEmpty,
+      );
     });
 
     test('double check can only be answered by moving the king', () {
@@ -169,9 +176,12 @@ void main() {
     test('is lost when the rook is captured, even if another replaces it', () {
       // The h8 rook takes h1, is retaken, and White's new rook is on h1.
       expect(
-          castles('r3k2r/8/8/8/8/6N1/8/R3K2R b KQkq',
-              'h8h1 g3h1 a8b8 h1g3 b8a8 a1d1 a8b8 d1d2 b8a8 d2h2 a8b8 h2h1 b8a8'),
-          isEmpty);
+        castles(
+          'r3k2r/8/8/8/8/6N1/8/R3K2R b KQkq',
+          'h8h1 g3h1 a8b8 h1g3 b8a8 a1d1 a8b8 d1d2 b8a8 d2h2 a8b8 h2h1 b8a8',
+        ),
+        isEmpty,
+      );
     });
 
     test('is not allowed out of, through or into check, or past a piece', () {
@@ -249,9 +259,10 @@ void main() {
     test('stalemate', () {
       final game = ChessGame();
       play(
-          game,
-          'e2e3 a7a5 d1h5 a8a6 h5a5 h7h5 h2h4 a6h6 a5c7 f7f6 c7d7 e8f7 d7b7 '
-          'd8d3 b7b8 d3h7 b8c8 f7g6 c8e6');
+        game,
+        'e2e3 a7a5 d1h5 a8a6 h5a5 h7h5 h2h4 a6h6 a5c7 f7f6 c7d7 e8f7 d7b7 '
+        'd8d3 b7b8 d3h7 b8c8 f7g6 c8e6',
+      );
       expect(game.status, GameStatus.stalemate);
       expect(game.isCheck, isFalse);
     });
@@ -269,9 +280,11 @@ void main() {
         ('4k3/8/8/8/8/8/4P3/4K3', false),
         ('4k3/8/8/8/8/8/8/4K2R', false),
       ]) {
-        expect(ChessGame.fromFen('$placement w').status,
-            isDraw ? GameStatus.insufficientMaterial : GameStatus.playing,
-            reason: placement);
+        expect(
+          ChessGame.fromFen('$placement w').status,
+          isDraw ? GameStatus.insufficientMaterial : GameStatus.playing,
+          reason: placement,
+        );
       }
     });
 
@@ -338,11 +351,14 @@ void main() {
     test('captured pieces are listed by their own colour, in order', () {
       final game = ChessGame();
       play(game, 'e2e4 d7d5 e4d5 d8d5 b1c3 a7a6 c3d5');
-      List<ChessPieceType> captured({required bool white}) =>
-          [for (final p in game.capturedPieces(white: white)) p.type];
+      List<ChessPieceType> captured({required bool white}) => [
+        for (final p in game.capturedPieces(white: white)) p.type,
+      ];
       expect(captured(white: true), [ChessPieceType.pawn]);
-      expect(
-          captured(white: false), [ChessPieceType.pawn, ChessPieceType.queen]);
+      expect(captured(white: false), [
+        ChessPieceType.pawn,
+        ChessPieceType.queen,
+      ]);
     });
 
     test('a copy is independent', () {

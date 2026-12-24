@@ -93,14 +93,14 @@ class ChessGame {
   ChessGame.fromFen(String fen) : this._fromFields(fen.split(' '));
 
   ChessGame._fromFields(List<String> fields)
-      : _board = _parsePlacement(fields[0]),
-        _captured = [],
-        _whiteTurn = _parseWhiteTurn(_field(fields, 1)),
-        _hasStarted = false,
-        _castlingRooks = _parseCastling(_field(fields, 2)),
-        _enPassantTarget = _parseSquare(_field(fields, 3)),
-        _quietTurns = int.parse(_field(fields, 4, orElse: '0')),
-        _positionCounts = {} {
+    : _board = _parsePlacement(fields[0]),
+      _captured = [],
+      _whiteTurn = _parseWhiteTurn(_field(fields, 1)),
+      _hasStarted = false,
+      _castlingRooks = _parseCastling(_field(fields, 2)),
+      _enPassantTarget = _parseSquare(_field(fields, 3)),
+      _quietTurns = int.parse(_field(fields, 4, orElse: '0')),
+      _positionCounts = {} {
     _checkCastlingRooks();
     _checkEnPassantTarget();
     _countPosition();
@@ -109,18 +109,18 @@ class ChessGame {
 
   /// An independent copy of [other].
   ChessGame.copy(ChessGame other)
-      : _board = [
-          for (final row in other._board) [...row]
-        ],
-        _captured = [...other._captured],
-        _whiteTurn = other._whiteTurn,
-        _hasStarted = other._hasStarted,
-        _castlingRooks = {...other._castlingRooks},
-        _enPassantTarget = other._enPassantTarget,
-        _quietTurns = other._quietTurns,
-        _positionCounts = {...other._positionCounts},
-        _isCheck = other._isCheck,
-        _status = other._status;
+    : _board = [
+        for (final row in other._board) [...row],
+      ],
+      _captured = [...other._captured],
+      _whiteTurn = other._whiteTurn,
+      _hasStarted = other._hasStarted,
+      _castlingRooks = {...other._castlingRooks},
+      _enPassantTarget = other._enPassantTarget,
+      _quietTurns = other._quietTurns,
+      _positionCounts = {...other._positionCounts},
+      _isCheck = other._isCheck,
+      _status = other._status;
 
   bool get isWhiteTurn => _whiteTurn;
 
@@ -135,8 +135,9 @@ class ChessGame {
   bool get isOver => _status != GameStatus.playing;
 
   /// The captured pieces of one side, in the order they were taken.
-  List<ChessPiece> capturedPieces({required bool white}) =>
-      [..._captured.where((piece) => piece.isWhite == white)];
+  List<ChessPiece> capturedPieces({required bool white}) => [
+    ..._captured.where((piece) => piece.isWhite == white),
+  ];
 
   ChessPiece? pieceAt(BoardSquare square) => _board[square.row][square.column];
 
@@ -168,17 +169,18 @@ class ChessGame {
     _put(captureSquare, null);
     _put(from, null);
     _put(
-        to,
-        promotes
-            ? ChessPiece(type: promoteTo!, isWhite: piece.isWhite)
-            : piece);
+      to,
+      promotes ? ChessPiece(type: promoteTo!, isWhite: piece.isWhite) : piece,
+    );
     if (_isCastling(from, to, piece)) _moveCastlingRook(from, to);
     if (captured != null) _captured.add(captured);
 
-    _castlingRooks.removeWhere((rook) =>
-        rook == from ||
-        rook == to ||
-        (piece.type == ChessPieceType.king && rook.row == from.row));
+    _castlingRooks.removeWhere(
+      (rook) =>
+          rook == from ||
+          rook == to ||
+          (piece.type == ChessPieceType.king && rook.row == from.row),
+    );
     _enPassantTarget = isPawn && (to.row - from.row).abs() == 2
         ? (row: (from.row + to.row) ~/ 2, column: from.column)
         : null;
@@ -244,9 +246,11 @@ class ChessGame {
     final key = StringBuffer(_whiteTurn ? 'w' : 'b');
     for (final square in _allSquares) {
       final piece = pieceAt(square);
-      key.write(piece == null
-          ? '.'
-          : String.fromCharCode((piece.isWhite ? 65 : 97) + piece.type.index));
+      key.write(
+        piece == null
+            ? '.'
+            : String.fromCharCode((piece.isWhite ? 65 : 97) + piece.type.index),
+      );
     }
     for (final rook in _castlingRookSquares.values) {
       key.write(_castlingRooks.contains(rook) ? '1' : '0');
@@ -272,7 +276,7 @@ class ChessGame {
     if (piece == null || piece.isWhite != _whiteTurn) return [];
     return [
       for (final to in _candidateMoves(from, piece))
-        if (_keepsKingSafe(from, to)) to
+        if (_keepsKingSafe(from, to)) to,
     ];
   }
 
@@ -295,7 +299,8 @@ class ChessGame {
 
   /// The square whose piece a move captures. It is [to], except en passant.
   BoardSquare _captureSquare(BoardSquare from, BoardSquare to) {
-    final isEnPassant = to == _enPassantTarget &&
+    final isEnPassant =
+        to == _enPassantTarget &&
         from.column != to.column &&
         pieceAt(from)?.type == ChessPieceType.pawn;
     return isEnPassant ? (row: from.row, column: to.column) : to;
@@ -306,8 +311,10 @@ class ChessGame {
 
   /// Puts the rook on the square the castling king passed over.
   void _moveCastlingRook(BoardSquare kingFrom, BoardSquare kingTo) {
-    final corner =
-        (row: kingFrom.row, column: kingTo.column > kingFrom.column ? 7 : 0);
+    final corner = (
+      row: kingFrom.row,
+      column: kingTo.column > kingFrom.column ? 7 : 0,
+    );
     final passed = (
       row: kingFrom.row,
       column: (kingFrom.column + kingTo.column) ~/ 2,
@@ -323,9 +330,9 @@ class ChessGame {
         ChessPieceType.pawn => _pawnMoves(from, piece),
         ChessPieceType.knight => _stepMoves(from, piece, _knightJumps),
         ChessPieceType.king => [
-            ..._stepMoves(from, piece, _allSteps),
-            ..._castlingMoves(from, piece),
-          ],
+          ..._stepMoves(from, piece, _allSteps),
+          ..._castlingMoves(from, piece),
+        ],
         ChessPieceType.rook => _slideMoves(from, piece, _straightSteps),
         ChessPieceType.bishop => _slideMoves(from, piece, _diagonalSteps),
         ChessPieceType.queen => _slideMoves(from, piece, _allSteps),
@@ -361,8 +368,9 @@ class ChessGame {
   /// not start on, pass over or (checked for every move) reach an attacked
   /// square.
   List<BoardSquare> _castlingMoves(BoardSquare from, ChessPiece king) {
-    final rooks = _castlingRooks.where((rook) =>
-        rook.row == from.row && pieceAt(rook)?.isWhite == king.isWhite);
+    final rooks = _castlingRooks.where(
+      (rook) => rook.row == from.row && pieceAt(rook)?.isWhite == king.isWhite,
+    );
     if (rooks.isEmpty || _isAttacked(from, byWhite: !king.isWhite)) return [];
 
     final moves = <BoardSquare>[];
@@ -381,7 +389,10 @@ class ChessGame {
   }
 
   List<BoardSquare> _stepMoves(
-      BoardSquare from, ChessPiece piece, List<(int, int)> steps) {
+    BoardSquare from,
+    ChessPiece piece,
+    List<(int, int)> steps,
+  ) {
     final moves = <BoardSquare>[];
     for (final (rows, columns) in steps) {
       final to = _offset(from, rows, columns);
@@ -391,7 +402,10 @@ class ChessGame {
   }
 
   List<BoardSquare> _slideMoves(
-      BoardSquare from, ChessPiece piece, List<(int, int)> directions) {
+    BoardSquare from,
+    ChessPiece piece,
+    List<(int, int)> directions,
+  ) {
     final moves = <BoardSquare>[];
     for (final (rows, columns) in directions) {
       var to = _offset(from, rows, columns);
@@ -407,7 +421,8 @@ class ChessGame {
 
   bool _isKingAttacked({required bool white}) {
     final king = _allSquares.firstWhere(
-        (square) => _holds(square, ChessPieceType.king, white: white));
+      (square) => _holds(square, ChessPieceType.king, white: white),
+    );
     return _isAttacked(king, byWhite: !white);
   }
 
@@ -417,8 +432,9 @@ class ChessGame {
     bool isAttacker(BoardSquare? square, ChessPieceType type) =>
         square != null && _holds(square, type, white: byWhite);
 
-    bool isSteppedOn(List<(int, int)> steps, ChessPieceType type) => steps
-        .any((step) => isAttacker(_offset(target, step.$1, step.$2), type));
+    bool isSteppedOn(List<(int, int)> steps, ChessPieceType type) => steps.any(
+      (step) => isAttacker(_offset(target, step.$1, step.$2), type),
+    );
 
     bool isSlidOnto(List<(int, int)> directions, ChessPieceType type) {
       for (final (rows, columns) in directions) {
@@ -462,24 +478,24 @@ class ChessGame {
 
   static final List<BoardSquare> _allSquares = [
     for (var row = 0; row < 8; row++)
-      for (var column = 0; column < 8; column++) (row: row, column: column)
+      for (var column = 0; column < 8; column++) (row: row, column: column),
   ];
 
   static String _field(List<String> fields, int index, {String orElse = '-'}) =>
       index < fields.length ? fields[index] : orElse;
 
   static bool _parseWhiteTurn(String field) => switch (field) {
-        'w' => true,
-        'b' => false,
-        _ => throw FormatException('Side to move must be "w" or "b"', field),
-      };
+    'w' => true,
+    'b' => false,
+    _ => throw FormatException('Side to move must be "w" or "b"', field),
+  };
 
   static Set<BoardSquare> _parseCastling(String field) => {
-        if (field != '-')
-          for (final letter in field.split(''))
-            _castlingRookSquares[letter] ??
-                (throw FormatException('Unknown castling right', field))
-      };
+    if (field != '-')
+      for (final letter in field.split(''))
+        _castlingRookSquares[letter] ??
+            (throw FormatException('Unknown castling right', field)),
+  };
 
   static BoardSquare? _parseSquare(String field) {
     if (field == '-') return null;
@@ -499,7 +515,8 @@ class ChessGame {
       if (!_holds(rook, ChessPieceType.rook, white: isWhite) ||
           !_holds(king, ChessPieceType.king, white: isWhite)) {
         throw const FormatException(
-            'Castling needs the king and rook on their starting squares');
+          'Castling needs the king and rook on their starting squares',
+        );
       }
     }
   }
@@ -508,19 +525,21 @@ class ChessGame {
     final target = _enPassantTarget;
     if (target == null) return;
     final forward = _forward(white: _whiteTurn);
-    final isValid = target.row == (_whiteTurn ? 2 : 5) &&
+    final isValid =
+        target.row == (_whiteTurn ? 2 : 5) &&
         pieceAt(target) == null &&
-        _holds(_offset(target, -forward, 0)!, ChessPieceType.pawn,
-            white: !_whiteTurn);
+        _holds(
+          _offset(target, -forward, 0)!,
+          ChessPieceType.pawn,
+          white: !_whiteTurn,
+        );
     if (!isValid) {
       throw const FormatException('No pawn can be captured en passant there');
     }
   }
 
   static List<List<ChessPiece?>> _parsePlacement(String placement) {
-    final board = [
-      for (final rank in placement.split('/')) _parseRank(rank),
-    ];
+    final board = [for (final rank in placement.split('/')) _parseRank(rank)];
     if (board.length != 8 || board.any((rank) => rank.length != 8)) {
       throw FormatException('The board must be 8 by 8', placement);
     }
@@ -542,8 +561,9 @@ class ChessGame {
       }
       final type = _pieceLetters[letter.toLowerCase()];
       if (type == null) throw FormatException('Unknown piece', letter);
-      squares
-          .add(ChessPiece(type: type, isWhite: letter == letter.toUpperCase()));
+      squares.add(
+        ChessPiece(type: type, isWhite: letter == letter.toUpperCase()),
+      );
     }
     return squares;
   }

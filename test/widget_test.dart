@@ -4,7 +4,7 @@ import 'package:chess/constants/colors.dart';
 import 'package:chess/game/piece.dart';
 import 'package:chess/main.dart';
 import 'package:chess/ui/widgets/square.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -69,8 +69,9 @@ void main() {
   });
 
   for (final (winner, moves) in [('White', whiteWins), ('Black', blackWins)]) {
-    testWidgets('Play Again after $winner wins starts with White',
-        (tester) async {
+    testWidgets('Play Again after $winner wins starts with White', (
+      tester,
+    ) async {
       await startApp(tester);
       await play(tester, moves);
       expect(find.text('$winner wins'), findsOneWidget);
@@ -85,8 +86,9 @@ void main() {
     });
   }
 
-  testWidgets('can restart after dismissing the checkmate dialog',
-      (tester) async {
+  testWidgets('can restart after dismissing the checkmate dialog', (
+    tester,
+  ) async {
     await startApp(tester);
     await play(tester, whiteWins);
     await tester.tapAt(const Offset(5, 5));
@@ -101,8 +103,9 @@ void main() {
     expect(squareWidget(tester, 'd1').piece, isNotNull);
   });
 
-  testWidgets('New Game asks before discarding a game in progress',
-      (tester) async {
+  testWidgets('New Game asks before discarding a game in progress', (
+    tester,
+  ) async {
     await startApp(tester);
     await play(tester, 'e2e4');
     await tester.tap(square('d7'));
@@ -127,8 +130,9 @@ void main() {
 
   const advancePawn = 'a2a4 b7b5 a4b5 a7a6 b5a6 c8b7 a6b7 h7h6';
 
-  testWidgets('a pawn is promoted to the piece the player picks',
-      (tester) async {
+  testWidgets('a pawn is promoted to the piece the player picks', (
+    tester,
+  ) async {
     await startApp(tester);
     await play(tester, advancePawn);
     await play(tester, 'b7a8');
@@ -152,8 +156,9 @@ void main() {
     expect(find.text('White to move'), findsOneWidget);
   });
 
-  testWidgets('every promotion choice fits a small screen with large text',
-      (tester) async {
+  testWidgets('every promotion choice fits a small screen with large text', (
+    tester,
+  ) async {
     await startApp(tester, size: const Size(320, 568), textScale: 3);
     await play(tester, advancePawn);
     await play(tester, 'b7a8');
@@ -171,8 +176,9 @@ void main() {
     expect(squareWidget(tester, 'h1').piece, isNull);
   });
 
-  testWidgets('a draw is announced and can be followed by a new game',
-      (tester) async {
+  testWidgets('a draw is announced and can be followed by a new game', (
+    tester,
+  ) async {
     await startApp(tester);
     await play(tester, 'g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8');
     expect(find.text("It's a draw"), findsOneWidget);
@@ -205,8 +211,9 @@ void main() {
     ('top left', (Rect r) => r.topLeft + const Offset(1, 1)),
     ('bottom right', (Rect r) => r.bottomRight - const Offset(1, 1)),
   ]) {
-    testWidgets('a legal move can be tapped at its $corner corner',
-        (tester) async {
+    testWidgets('a legal move can be tapped at its $corner corner', (
+      tester,
+    ) async {
       await startApp(tester);
       for (final (from, to) in [('e2', 'e4'), ('d7', 'd5'), ('e4', 'd5')]) {
         await tester.tap(square(from));
@@ -222,34 +229,42 @@ void main() {
     for (final size in [const Size(320, 568), const Size(1440, 900)]) {
       await startApp(tester, size: size);
       // The king is drawn at full size, so its picture fills the box.
-      final king =
-          find.descendant(of: square('e1'), matching: find.byType(SvgPicture));
-      expect(tester.getSize(king).height / tester.getSize(square('e1')).height,
-          closeTo(0.76, 0.01));
+      final king = find.descendant(
+        of: square('e1'),
+        matching: find.byType(SvgPicture),
+      );
+      expect(
+        tester.getSize(king).height / tester.getSize(square('e1')).height,
+        closeTo(0.76, 0.01),
+      );
     }
   });
 
-  testWidgets('the king in check is marked until the check is answered',
-      (tester) async {
+  testWidgets('the king in check is marked until the check is answered', (
+    tester,
+  ) async {
     await startApp(tester);
     List<String> marked() => [
-          for (final s in tester.widgetList<Square>(find.byType(Square)))
-            if (s.isCheckedKing) s.name
-        ];
+      for (final s in tester.widgetList<Square>(find.byType(Square)))
+        if (s.isCheckedKing) s.name,
+    ];
     await play(tester, 'e2e4 d7d5 f1b5');
     expect(marked(), ['e8']);
     await play(tester, 'c7c6');
     expect(marked(), isEmpty);
   });
 
-  testWidgets('squares and status are described to screen readers',
-      (tester) async {
+  testWidgets('squares and status are described to screen readers', (
+    tester,
+  ) async {
     final semantics = tester.ensureSemantics();
     await startApp(tester);
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
     await expectLater(tester, meetsGuideline(textContrastGuideline));
-    expect(tester.getSemantics(find.text('White to move')),
-        isSemantics(label: 'White to move', isLiveRegion: true));
+    expect(
+      tester.getSemantics(find.text('White to move')),
+      isSemantics(label: 'White to move', isLiveRegion: true),
+    );
 
     await play(tester, 'e2e4 d7d5');
     await tester.tap(square('e4'));
@@ -261,12 +276,14 @@ void main() {
       ('e8', 'e8, black king'),
     ]) {
       expect(
-          tester.getSemantics(square(name)),
-          isSemantics(
-              label: label,
-              isButton: true,
-              hasTapAction: true,
-              isSelected: name == 'e4'));
+        tester.getSemantics(square(name)),
+        isSemantics(
+          label: label,
+          isButton: true,
+          hasTapAction: true,
+          isSelected: name == 'e4',
+        ),
+      );
     }
 
     // Play a move the way a screen reader does.
@@ -303,17 +320,27 @@ void main() {
     (const Size(1024, 1024), FakeViewPadding.zero, 1.0),
     (const Size(1440, 900), FakeViewPadding.zero, 1.0),
   ]) {
-    testWidgets(
-        'whole board is visible at ${size.width}x${size.height}, '
+    testWidgets('whole board is visible at ${size.width}x${size.height}, '
         'text x$textScale', (tester) async {
-      await startApp(tester,
-          size: size, padding: padding, textScale: textScale);
-      final safeArea = Rect.fromLTRB(padding.left, padding.top,
-              size.width - padding.right, size.height - padding.bottom)
-          .inflate(0.01);
+      await startApp(
+        tester,
+        size: size,
+        padding: padding,
+        textScale: textScale,
+      );
+      final safeArea = Rect.fromLTRB(
+        padding.left,
+        padding.top,
+        size.width - padding.right,
+        size.height - padding.bottom,
+      ).inflate(0.01);
       final board = tester
-          .getRect(find.ancestor(
-              of: find.byType(Square).first, matching: find.byType(GridView)))
+          .getRect(
+            find.ancestor(
+              of: find.byType(Square).first,
+              matching: find.byType(GridView),
+            ),
+          )
           .inflate(0.01);
 
       expect(find.byType(Square), findsNWidgets(64));

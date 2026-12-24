@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Every colour a piece can stand on is a mid-tone, so that white and black
 /// pieces both have a contrast of at least 3:1 against it.

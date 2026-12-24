@@ -7,7 +7,7 @@ import 'package:chess/methods/methods.dart';
 import 'package:chess/ui/widgets/capture_tray.dart';
 import 'package:chess/ui/widgets/promotion_dialog.dart';
 import 'package:chess/ui/widgets/square.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class GameBoard extends StatefulWidget {
   const GameBoard({super.key});
@@ -69,8 +69,9 @@ class _GameBoardState extends State<GameBoard> {
 
   void _showGameOverDialog() {
     // READ NOW: PLAY AGAIN RESETS THE GAME WHILE THE DIALOG IS STILL CLOSING
-    final title =
-        game.status == GameStatus.checkmate ? "CHECKMATE!" : "It's a draw";
+    final title = game.status == GameStatus.checkmate
+        ? "CHECKMATE!"
+        : "It's a draw";
     final message = switch (game.status) {
       GameStatus.checkmate => "$_winner wins",
       GameStatus.stalemate =>
@@ -97,7 +98,7 @@ class _GameBoardState extends State<GameBoard> {
               resetGame();
             },
             child: const Text("Play Again"),
-          )
+          ),
         ],
       ),
     );
@@ -152,8 +153,8 @@ class _GameBoardState extends State<GameBoard> {
           child: LayoutBuilder(
             builder: (context, constraints) =>
                 constraints.maxWidth > constraints.maxHeight
-                    ? _buildWideLayout(constraints)
-                    : _buildTallLayout(),
+                ? _buildWideLayout(constraints)
+                : _buildTallLayout(),
           ),
         ),
       ),
@@ -177,23 +178,32 @@ class _GameBoardState extends State<GameBoard> {
           ),
         ),
         Expanded(
-          child: LayoutBuilder(builder: (context, constraints) {
-            final boardSize = max(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final boardSize = max(
                 0.0,
-                min(constraints.maxWidth,
-                    constraints.maxHeight - 2 * minTrayHeight));
-            return Column(
-              children: [
-                Expanded(
-                    child:
-                        CaptureTray(pieces: game.capturedPieces(white: true))),
-                _buildBoard(boardSize),
-                Expanded(
-                    child:
-                        CaptureTray(pieces: game.capturedPieces(white: false))),
-              ],
-            );
-          }),
+                min(
+                  constraints.maxWidth,
+                  constraints.maxHeight - 2 * minTrayHeight,
+                ),
+              );
+              return Column(
+                children: [
+                  Expanded(
+                    child: CaptureTray(
+                      pieces: game.capturedPieces(white: true),
+                    ),
+                  ),
+                  _buildBoard(boardSize),
+                  Expanded(
+                    child: CaptureTray(
+                      pieces: game.capturedPieces(white: false),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ],
     );
@@ -205,7 +215,9 @@ class _GameBoardState extends State<GameBoard> {
     const double maxPanelWidth = 360;
 
     final boardSize = max(
-        0.0, min(constraints.maxHeight, constraints.maxWidth - minPanelWidth));
+      0.0,
+      min(constraints.maxHeight, constraints.maxWidth - minPanelWidth),
+    );
     final panelWidth = min(maxPanelWidth, constraints.maxWidth - boardSize);
 
     return Row(
@@ -219,14 +231,14 @@ class _GameBoardState extends State<GameBoard> {
             child: Column(
               children: [
                 Expanded(
-                    child:
-                        CaptureTray(pieces: game.capturedPieces(white: true))),
+                  child: CaptureTray(pieces: game.capturedPieces(white: true)),
+                ),
                 _buildStatus(Alignment.center),
                 const SizedBox(height: 8),
                 _buildNewGameButton(),
                 Expanded(
-                    child:
-                        CaptureTray(pieces: game.capturedPieces(white: false))),
+                  child: CaptureTray(pieces: game.capturedPieces(white: false)),
+                ),
               ],
             ),
           ),
@@ -270,28 +282,31 @@ class _GameBoardState extends State<GameBoard> {
     return SizedBox.square(
       dimension: size,
       child: GridView.builder(
-          itemCount: 8 * 8,
-          padding: EdgeInsets.zero,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 8),
-          itemBuilder: (context, index) {
-            final square = (row: index ~/ 8, column: index % 8);
+        itemCount: 8 * 8,
+        padding: EdgeInsets.zero,
+        physics: const NeverScrollableScrollPhysics(),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 8,
+        ),
+        itemBuilder: (context, index) {
+          final square = (row: index ~/ 8, column: index % 8);
 
-            final piece = game.pieceAt(square);
+          final piece = game.pieceAt(square);
 
-            return Square(
-              name: square.name,
-              isWhite: isWhite(index),
-              piece: piece,
-              isSelected: square == selectedSquare,
-              isValidMove: validMoves.contains(square),
-              isCheckedKing: game.isCheck &&
-                  piece?.type == ChessPieceType.king &&
-                  piece?.isWhite == game.isWhiteTurn,
-              onTap: () => squareTapped(square),
-            );
-          }),
+          return Square(
+            name: square.name,
+            isWhite: isWhite(index),
+            piece: piece,
+            isSelected: square == selectedSquare,
+            isValidMove: validMoves.contains(square),
+            isCheckedKing:
+                game.isCheck &&
+                piece?.type == ChessPieceType.king &&
+                piece?.isWhite == game.isWhiteTurn,
+            onTap: () => squareTapped(square),
+          );
+        },
+      ),
     );
   }
 }

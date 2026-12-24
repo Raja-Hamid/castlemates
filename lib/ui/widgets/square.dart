@@ -1,7 +1,7 @@
 import 'package:chess/constants/colors.dart';
 import 'package:chess/game/piece.dart';
 import 'package:chess/ui/widgets/piece_icon.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class Square extends StatelessWidget {
   /// The algebraic name, e.g. "e4", read out by screen readers.
@@ -13,15 +13,16 @@ class Square extends StatelessWidget {
   final bool isCheckedKing;
   final VoidCallback onTap;
 
-  const Square(
-      {super.key,
-      required this.name,
-      required this.isWhite,
-      required this.piece,
-      required this.isSelected,
-      required this.isValidMove,
-      required this.isCheckedKing,
-      required this.onTap});
+  const Square({
+    super.key,
+    required this.name,
+    required this.isWhite,
+    required this.piece,
+    required this.isSelected,
+    required this.isValidMove,
+    required this.isCheckedKing,
+    required this.onTap,
+  });
 
   String get _semanticLabel {
     final piece = this.piece;
@@ -54,8 +55,9 @@ class Square extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             color: _color,
-            border:
-                isSelected ? Border.all(color: Colors.white, width: 3) : null,
+            border: isSelected
+                ? Border.all(color: Colors.white, width: 3)
+                : null,
           ),
           child: Stack(
             alignment: Alignment.center,

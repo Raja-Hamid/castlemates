@@ -1,6 +1,6 @@
 import 'package:chess/game/piece.dart';
 import 'package:chess/ui/piece_images.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 /// Draws a piece as large as its parent allows, with smaller pieces standing
@@ -22,7 +22,9 @@ class PieceIcon extends StatelessWidget {
         alignment: Alignment.bottomCenter,
         excludeFromSemantics: true,
         colorFilter: ColorFilter.mode(
-            piece.isWhite ? Colors.white : Colors.black, BlendMode.srcIn),
+          piece.isWhite ? Colors.white : Colors.black,
+          BlendMode.srcIn,
+        ),
       ),
     );
   }

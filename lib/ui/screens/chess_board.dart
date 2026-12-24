@@ -1,5 +1,5 @@
 import 'package:chess/constants/colors.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ChessBoard extends StatefulWidget {
   const ChessBoard({super.key});
@@ -13,13 +13,7 @@ class _ChessBoardState extends State<ChessBoard> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: CustomColors.backgroundColor,
-      body: SafeArea(
-        child: Column(
-          children: [
-
-          ],
-        ),
-      ),
+      body: SafeArea(child: Column(children: [])),
     );
   }
 }
