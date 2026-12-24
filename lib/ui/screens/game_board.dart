@@ -240,12 +240,16 @@ class _GameBoardState extends State<GameBoard> {
     return FittedBox(
       fit: BoxFit.scaleDown,
       alignment: alignment,
-      child: Text(
-        _statusText,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 18,
-          fontWeight: FontWeight.w600,
+      child: Semantics(
+        // SCREEN READERS ANNOUNCE EVERY CHANGE
+        liveRegion: true,
+        child: Text(
+          _statusText,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
     );
@@ -274,11 +278,17 @@ class _GameBoardState extends State<GameBoard> {
           itemBuilder: (context, index) {
             final square = (row: index ~/ 8, column: index % 8);
 
+            final piece = game.pieceAt(square);
+
             return Square(
+              name: square.name,
               isWhite: isWhite(index),
-              piece: game.pieceAt(square),
+              piece: piece,
               isSelected: square == selectedSquare,
               isValidMove: validMoves.contains(square),
+              isCheckedKing: game.isCheck &&
+                  piece?.type == ChessPieceType.king &&
+                  piece?.isWhite == game.isWhiteTurn,
               onTap: () => squareTapped(square),
             );
           }),

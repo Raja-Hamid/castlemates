@@ -3,6 +3,11 @@ import 'package:chess/game/piece.dart';
 /// A square on the board. Row 0 is Black's back rank, row 7 is White's.
 typedef BoardSquare = ({int row, int column});
 
+extension BoardSquareName on BoardSquare {
+  /// The algebraic name, e.g. "e4".
+  String get name => '${'abcdefgh'[column]}${8 - row}';
+}
+
 enum GameStatus {
   playing,
   checkmate,

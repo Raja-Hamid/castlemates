@@ -1,9 +1,8 @@
 import 'package:chess/constants/colors.dart';
 import 'package:chess/game/chess_game.dart';
 import 'package:chess/game/piece.dart';
-import 'package:chess/ui/piece_images.dart';
+import 'package:chess/ui/widgets/piece_icon.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 /// Asks which piece a pawn becomes. Closes with the chosen [ChessPieceType],
 /// or null if dismissed.
@@ -34,16 +33,12 @@ class PromotionDialog extends StatelessWidget {
                   onPressed: () => Navigator.pop(context, type),
                   style: IconButton.styleFrom(
                     fixedSize: const Size.square(48),
-                    backgroundColor: isWhite
-                        ? CustomColors.backgroundColor
-                        : CustomColors.foregroundColor,
+                    backgroundColor: CustomColors.backgroundColor,
                   ),
-                  icon: SvgPicture.asset(
-                    type.imagePath,
-                    width: 32,
-                    height: 32,
-                    colorFilter: ColorFilter.mode(
-                        isWhite ? Colors.white : Colors.black, BlendMode.srcIn),
+                  icon: SizedBox.square(
+                    dimension: 32,
+                    child: PieceIcon(
+                        piece: ChessPiece(type: type, isWhite: isWhite)),
                   ),
                 ),
             ],

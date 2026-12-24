@@ -10,4 +10,13 @@ extension PieceImage on ChessPieceType {
         ChessPieceType.rook => 'assets/images/Chess Icons/Rook.svg',
         ChessPieceType.bishop => 'assets/images/Chess Icons/Bishop.svg',
       };
+
+  /// How large to draw the piece. The images are cropped to the piece, so
+  /// without this a pawn would be as tall as a king.
+  double get relativeSize => switch (this) {
+        ChessPieceType.king || ChessPieceType.queen => 1,
+        ChessPieceType.bishop || ChessPieceType.knight => 0.92,
+        ChessPieceType.rook => 0.86,
+        ChessPieceType.pawn => 0.8,
+      };
 }

@@ -1,54 +1,116 @@
 import 'package:chess/constants/colors.dart';
 import 'package:chess/game/piece.dart';
-import 'package:chess/ui/piece_images.dart';
+import 'package:chess/ui/widgets/piece_icon.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 class Square extends StatelessWidget {
+  /// The algebraic name, e.g. "e4", read out by screen readers.
+  final String name;
   final bool isWhite;
   final ChessPiece? piece;
   final bool isSelected;
   final bool isValidMove;
-  final void Function()? onTap;
+  final bool isCheckedKing;
+  final VoidCallback onTap;
 
   const Square(
       {super.key,
+      required this.name,
       required this.isWhite,
       required this.piece,
       required this.isSelected,
-      required this.onTap,
-      required this.isValidMove});
+      required this.isValidMove,
+      required this.isCheckedKing,
+      required this.onTap});
+
+  String get _semanticLabel {
+    final piece = this.piece;
+    return [
+      name,
+      piece == null
+          ? 'empty'
+          : '${piece.isWhite ? 'white' : 'black'} ${piece.type.name}',
+      if (isCheckedKing) 'in check',
+      if (isValidMove) piece == null ? 'can move here' : 'can be captured',
+    ].join(', ');
+  }
+
+  Color get _color {
+    if (isCheckedKing) return CustomColors.checkedKing;
+    if (isSelected) return CustomColors.selectedSquare;
+    return isWhite ? CustomColors.lightSquare : CustomColors.darkSquare;
+  }
 
   @override
   Widget build(BuildContext context) {
-    Color? squareColor;
-
-    if (isSelected) {
-      squareColor = Colors.green;
-    } else if (isValidMove) {
-      squareColor = Colors.green[300];
-    } else {
-      squareColor =
-          isWhite ? CustomColors.foregroundColor : CustomColors.backgroundColor;
-    }
-    return GestureDetector(
+    return Semantics(
+      label: _semanticLabel,
+      button: true,
+      selected: isSelected,
       onTap: onTap,
-      child: Container(
-        color: squareColor,
-        margin: EdgeInsets.all(isValidMove ? 8 : 0),
-        child: Center(
-          child: SizedBox(
-              height: 37,
-              width: 37,
-              child: piece != null
-                  ? SvgPicture.asset(
-                      piece!.type.imagePath,
-                      colorFilter: ColorFilter.mode(
-                          piece!.isWhite ? Colors.white : Colors.black,
-                          BlendMode.srcIn),
-                    )
-                  : null),
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          decoration: BoxDecoration(
+            color: _color,
+            border:
+                isSelected ? Border.all(color: Colors.white, width: 3) : null,
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              if (isValidMove && piece != null) const _CaptureMarker(),
+              if (piece != null)
+                FractionallySizedBox(
+                  widthFactor: 0.76,
+                  heightFactor: 0.76,
+                  child: PieceIcon(piece: piece!),
+                ),
+              if (isValidMove && piece == null) const _MoveMarker(),
+            ],
+          ),
         ),
+      ),
+    );
+  }
+}
+
+/// A dot on an empty square the selected piece can move to.
+class _MoveMarker extends StatelessWidget {
+  const _MoveMarker();
+
+  @override
+  Widget build(BuildContext context) {
+    return FractionallySizedBox(
+      widthFactor: 0.36,
+      heightFactor: 0.36,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: CustomColors.moveMarker,
+          border: Border.all(color: Colors.white, width: 2),
+        ),
+      ),
+    );
+  }
+}
+
+/// A frame around a piece the selected piece can capture.
+class _CaptureMarker extends StatelessWidget {
+  const _CaptureMarker();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        border: Border.all(color: Colors.white, width: 2),
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border.all(color: CustomColors.moveMarker, width: 3),
+        ),
+        child: const SizedBox.expand(),
       ),
     );
   }

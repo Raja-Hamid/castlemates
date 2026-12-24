@@ -1,7 +1,11 @@
+import 'dart:math';
+
+import 'package:chess/constants/colors.dart';
 import 'package:chess/game/piece.dart';
 import 'package:chess/main.dart';
 import 'package:chess/ui/widgets/square.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Finds a square by its algebraic name, e.g. "e4".
@@ -176,6 +180,100 @@ void main() {
     await tester.tap(find.text('Play Again'));
     await tester.pumpAndSettle();
     expect(find.text('White to move'), findsOneWidget);
+  });
+
+  test('both sides stand out on everything a piece can stand on', () {
+    double contrast(Color a, Color b) {
+      final light = max(a.computeLuminance(), b.computeLuminance());
+      final dark = min(a.computeLuminance(), b.computeLuminance());
+      return (light + 0.05) / (dark + 0.05);
+    }
+
+    for (final color in [
+      CustomColors.backgroundColor,
+      CustomColors.lightSquare,
+      CustomColors.darkSquare,
+      CustomColors.selectedSquare,
+      CustomColors.checkedKing,
+    ]) {
+      expect(contrast(Colors.white, color), greaterThanOrEqualTo(3));
+      expect(contrast(Colors.black, color), greaterThanOrEqualTo(3));
+    }
+  });
+
+  for (final (corner, position) in [
+    ('top left', (Rect r) => r.topLeft + const Offset(1, 1)),
+    ('bottom right', (Rect r) => r.bottomRight - const Offset(1, 1)),
+  ]) {
+    testWidgets('a legal move can be tapped at its $corner corner',
+        (tester) async {
+      await startApp(tester);
+      for (final (from, to) in [('e2', 'e4'), ('d7', 'd5'), ('e4', 'd5')]) {
+        await tester.tap(square(from));
+        await tester.pump();
+        await tester.tapAt(position(tester.getRect(square(to))));
+        await tester.pump();
+        expect(squareWidget(tester, from).piece, isNull, reason: '$from$to');
+      }
+    });
+  }
+
+  testWidgets('pieces scale with the board', (tester) async {
+    for (final size in [const Size(320, 568), const Size(1440, 900)]) {
+      await startApp(tester, size: size);
+      // The king is drawn at full size, so its picture fills the box.
+      final king =
+          find.descendant(of: square('e1'), matching: find.byType(SvgPicture));
+      expect(tester.getSize(king).height / tester.getSize(square('e1')).height,
+          closeTo(0.76, 0.01));
+    }
+  });
+
+  testWidgets('the king in check is marked until the check is answered',
+      (tester) async {
+    await startApp(tester);
+    List<String> marked() => [
+          for (final s in tester.widgetList<Square>(find.byType(Square)))
+            if (s.isCheckedKing) s.name
+        ];
+    await play(tester, 'e2e4 d7d5 f1b5');
+    expect(marked(), ['e8']);
+    await play(tester, 'c7c6');
+    expect(marked(), isEmpty);
+  });
+
+  testWidgets('squares and status are described to screen readers',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    await startApp(tester);
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    expect(tester.getSemantics(find.text('White to move')),
+        isSemantics(label: 'White to move', isLiveRegion: true));
+
+    await play(tester, 'e2e4 d7d5');
+    await tester.tap(square('e4'));
+    await tester.pump();
+    for (final (name, label) in [
+      ('e4', 'e4, white pawn'),
+      ('e5', 'e5, empty, can move here'),
+      ('d5', 'd5, black pawn, can be captured'),
+      ('e8', 'e8, black king'),
+    ]) {
+      expect(
+          tester.getSemantics(square(name)),
+          isSemantics(
+              label: label,
+              isButton: true,
+              hasTapAction: true,
+              isSelected: name == 'e4'));
+    }
+
+    // Play a move the way a screen reader does.
+    tester.semantics.tap(find.semantics.byLabel('e5, empty, can move here'));
+    await tester.pump();
+    expect(squareWidget(tester, 'e5').piece, isNotNull);
+    semantics.dispose();
   });
 
   testWidgets('rotating keeps the game', (tester) async {

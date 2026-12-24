@@ -48,4 +48,6 @@ Recent Flutter SDKs (seen with 3.47) rewrite `pubspec.lock` on `pub get` and `an
 
 ## Assets
 
-Each piece type has one SVG in `assets/images/Chess Icons/` (the space in the path is intentional), shared by both sides and mapped in `lib/ui/piece_images.dart` and tinted with a `ColorFilter` in `Square` and `DeadPiece`.
+Each piece type has one SVG in `assets/images/Chess Icons/` (the space in the path is intentional), shared by both sides. `lib/ui/piece_images.dart` maps types to files and relative sizes; `PieceIcon` tints and draws them everywhere.
+
+Pieces have no outline, so anything one can stand on must be a mid-tone. A test checks that every such colour in `CustomColors` has 3:1 contrast with both white and black.
