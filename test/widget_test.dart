@@ -1,30 +1,184 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
+import 'package:chess/main.dart';
+import 'package:chess/ui/widgets/square.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chess/main.dart';
+/// Finds a square by its algebraic name, e.g. "e4".
+Finder square(String name) {
+  final column = name.codeUnitAt(0) - 'a'.codeUnitAt(0);
+  final row = 8 - int.parse(name[1]);
+  return find.byType(Square).at(row * 8 + column);
+}
+
+Square squareWidget(WidgetTester tester, String name) =>
+    tester.widget<Square>(square(name));
+
+/// Plays moves written as "e2e4 e7e5".
+Future<void> play(WidgetTester tester, String moves) async {
+  for (final move in moves.split(' ')) {
+    await tester.tap(square(move.substring(0, 2)));
+    await tester.pump();
+    await tester.tap(square(move.substring(2)));
+    await tester.pump();
+  }
+  await tester.pumpAndSettle();
+}
+
+Future<void> startApp(
+  WidgetTester tester, {
+  Size size = const Size(390, 844),
+  FakeViewPadding padding = FakeViewPadding.zero,
+  double textScale = 1,
+}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  tester.view.padding = padding;
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.view.reset);
+  addTearDown(tester.platformDispatcher.clearAllTestValues);
+  await tester.pumpWidget(const MyApp());
+  await tester.pumpAndSettle();
+}
+
+const whiteWins = 'e2e4 e7e5 f1c4 b8c6 d1h5 g8f6 h5f7';
+const blackWins = 'f2f3 e7e5 g2g4 d8h4';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('launches into a playable game', (tester) async {
+    await startApp(tester);
+    expect(find.byType(Square), findsNWidgets(64));
+    expect(find.text('White to move'), findsOneWidget);
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    await play(tester, 'e2e4');
+    expect(squareWidget(tester, 'e2').piece, isNull);
+    expect(squareWidget(tester, 'e4').piece, isNotNull);
+    expect(find.text('Black to move'), findsOneWidget);
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
+  testWidgets('status shows check and clears it', (tester) async {
+    await startApp(tester);
+    await play(tester, 'e2e4 d7d5 f1b5');
+    expect(find.text('Black to move (check)'), findsOneWidget);
+    await play(tester, 'c7c6');
+    expect(find.text('White to move'), findsOneWidget);
+  });
+
+  for (final (winner, moves) in [('White', whiteWins), ('Black', blackWins)]) {
+    testWidgets('Play Again after $winner wins starts with White',
+        (tester) async {
+      await startApp(tester);
+      await play(tester, moves);
+      expect(find.text('$winner wins'), findsOneWidget);
+
+      await tester.tap(find.text('Play Again'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('White to move'), findsOneWidget);
+
+      await play(tester, 'e2e4');
+      expect(squareWidget(tester, 'e4').piece!.isWhite, isTrue);
+    });
+  }
+
+  testWidgets('can restart after dismissing the checkmate dialog',
+      (tester) async {
+    await startApp(tester);
+    await play(tester, whiteWins);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Checkmate: White wins'), findsOneWidget);
+
+    await tester.tap(find.text('New Game'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('White to move'), findsOneWidget);
+    expect(squareWidget(tester, 'd1').piece, isNotNull);
+  });
+
+  testWidgets('New Game asks before discarding a game in progress',
+      (tester) async {
+    await startApp(tester);
+    await play(tester, 'e2e4');
+    await tester.tap(square('d7'));
     await tester.pump();
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    await tester.tap(find.text('New Game'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(squareWidget(tester, 'e4').piece, isNotNull);
+    expect(find.text('Black to move'), findsOneWidget);
+
+    await tester.tap(find.text('New Game'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start New Game'));
+    await tester.pumpAndSettle();
+    expect(squareWidget(tester, 'e4').piece, isNull);
+    expect(squareWidget(tester, 'd7').isSelected, isFalse);
+    expect(squareWidget(tester, 'd6').isValidMove, isFalse);
+    expect(find.text('White to move'), findsOneWidget);
   });
+
+  testWidgets('rotating keeps the game', (tester) async {
+    await startApp(tester);
+    await play(tester, 'e2e4');
+    tester.view.physicalSize = const Size(844, 390);
+    await tester.pumpAndSettle();
+    expect(squareWidget(tester, 'e4').piece, isNotNull);
+    expect(find.text('Black to move'), findsOneWidget);
+  });
+
+  const statusAndNavBar = FakeViewPadding(top: 24, bottom: 48);
+  for (final (size, padding, textScale) in [
+    (const Size(320, 568), const FakeViewPadding(top: 20), 1.0),
+    (const Size(360, 640), statusAndNavBar, 1.0),
+    (const Size(360, 640), statusAndNavBar, 2.0),
+    (const Size(375, 667), const FakeViewPadding(top: 20), 3.0),
+    (const Size(390, 844), const FakeViewPadding(top: 47, bottom: 34), 1.0),
+    (const Size(568, 320), FakeViewPadding.zero, 1.0),
+    (const Size(568, 320), FakeViewPadding.zero, 3.0),
+    (const Size(320, 568), const FakeViewPadding(top: 20), 3.0),
+    (const Size(844, 390), const FakeViewPadding(left: 47, right: 47), 1.0),
+    (const Size(844, 390), FakeViewPadding.zero, 2.0),
+    (const Size(673, 841), FakeViewPadding.zero, 1.0),
+    (const Size(800, 600), FakeViewPadding.zero, 1.0),
+    (const Size(820, 1180), FakeViewPadding.zero, 1.0),
+    (const Size(1024, 1024), FakeViewPadding.zero, 1.0),
+    (const Size(1440, 900), FakeViewPadding.zero, 1.0),
+  ]) {
+    testWidgets(
+        'whole board is visible at ${size.width}x${size.height}, '
+        'text x$textScale', (tester) async {
+      await startApp(tester,
+          size: size, padding: padding, textScale: textScale);
+      final safeArea = Rect.fromLTRB(padding.left, padding.top,
+              size.width - padding.right, size.height - padding.bottom)
+          .inflate(0.01);
+      final board = tester
+          .getRect(find.ancestor(
+              of: find.byType(Square).first, matching: find.byType(GridView)))
+          .inflate(0.01);
+
+      expect(find.byType(Square), findsNWidgets(64));
+      for (var i = 0; i < 64; i++) {
+        final finder = find.byType(Square).at(i);
+        final rect = tester.getRect(finder);
+        for (final area in [safeArea, board]) {
+          expect(area.contains(rect.topLeft), isTrue);
+          expect(area.contains(rect.bottomRight), isTrue);
+        }
+        expect(finder.hitTestable(), findsOneWidget);
+      }
+      expect(find.text('New Game').hitTestable(), findsOneWidget);
+
+      // The longest status texts must fit as well.
+      await play(tester, whiteWins);
+      await tester.tapAt(const Offset(1, 1));
+      await tester.pumpAndSettle();
+      expect(find.text('Checkmate: White wins'), findsOneWidget);
+      expect(square('a1').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

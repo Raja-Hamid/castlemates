@@ -20,8 +20,8 @@ Recent Flutter SDKs (seen with 3.47) rewrite `pubspec.lock` on `pub get` and `an
 
 ## Current state
 
-- `main.dart` launches `ChessBoard` (`lib/ui/screens/chess_board.dart`), which is an empty placeholder screen. The working game is `GameBoard` (`lib/ui/screens/game_board.dart`), imported in `main.dart` but not used. To see the game, set `home: GameBoard()`.
-- `test/widget_test.dart` is still the Flutter counter template and fails. There is no real test coverage.
+- `main.dart` launches `GameBoard` (`lib/ui/screens/game_board.dart`). `lib/ui/screens/chess_board.dart` is an unused, empty placeholder.
+- `test/widget_test.dart` plays games by tapping the real app and checks that the whole board is reachable at several screen sizes. The rules have no unit tests of their own.
 - `flutter_screenutil` is a declared dependency but is not used anywhere.
 
 ## Architecture
@@ -49,7 +49,9 @@ All game state and rules live in the private `_GameBoardState` in `game_board.da
 
 **Not implemented:** castling, en passant, promotion, stalemate and other draws.
 
-**Known bug:** `resetGame` does not reset `whiteTurn`, so black moves first in a new game after white wins. It also calls `Navigator.pop`, so it is only safe to call from the checkmate dialog.
+**Layout.** `build` picks a tall layout (status bar on top, board between the capture trays) or a wide one (board plus side panel). The board size is computed from both dimensions; its `GridView` cannot scroll, so a board bigger than its space would be silently clipped.
+
+**New game.** Any new state field must also be reset in `resetGame`, which lists every field by hand. It does no navigation; dialogs close themselves.
 
 ## Assets
 

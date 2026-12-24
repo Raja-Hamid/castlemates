@@ -1,4 +1,3 @@
-import 'package:chess/ui/screens/chess_board.dart';
 import 'package:chess/ui/screens/game_board.dart';
 import 'package:flutter/material.dart';
 
@@ -11,7 +10,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return const MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: ChessBoard(),
+      home: GameBoard(),
     );
   }
 }

@@ -1,6 +1,8 @@
+import 'dart:math';
+
 import 'package:chess/constants/colors.dart';
 import 'package:chess/methods/methods.dart';
-import 'package:chess/ui/widgets/dead_piece.dart';
+import 'package:chess/ui/widgets/capture_tray.dart';
 import 'package:chess/ui/widgets/piece.dart';
 import 'package:chess/ui/widgets/square.dart';
 import 'package:flutter/material.dart';
@@ -33,6 +35,10 @@ class _GameBoardState extends State<GameBoard> {
   List<int> whiteKingPosition = [7, 4];
   List<int> blackKingPosition = [0, 4];
   bool checkStatus = false;
+
+  // GAME PROGRESS
+  bool gameStarted = false;
+  bool gameOver = false;
 
   @override
   void initState() {
@@ -146,6 +152,8 @@ class _GameBoardState extends State<GameBoard> {
   }
 
   void pieceSelected(int row, int column) {
+    if (gameOver) return;
+
     setState(() {
       // No piece Selected yet First Selection
       if (selectedPiece == null && board[row][column] != null) {
@@ -436,15 +444,25 @@ class _GameBoardState extends State<GameBoard> {
       validMoves = [];
     });
 
+    gameStarted = true;
+
     // CHECK IF ITS CHECKMATE!
     if (isCheckMate(!whiteTurn)) {
+      gameOver = true;
+      // READ NOW: THE DIALOG IS BUILT AFTER THE TURN CHANGES BELOW
+      final winner = whiteTurn ? "White" : "Black";
       showDialog(
         context: context,
-        builder: (context) => AlertDialog(
-          title: const Text("CHECK MATE!"),
+        builder: (dialogContext) => AlertDialog(
+          scrollable: true,
+          title: const Text("CHECKMATE!"),
+          content: Text("$winner wins"),
           actions: [
             TextButton(
-              onPressed: resetGame,
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                resetGame();
+              },
               child: const Text("Play Again"),
             )
           ],
@@ -478,7 +496,8 @@ class _GameBoardState extends State<GameBoard> {
   }
 
   // SIMULATED CHECKMATE MOVE!
-  bool simulatedMoveIsSafe(ChessPiece piece, int startRow, int startColumn, int endRow, int endColumn) {
+  bool simulatedMoveIsSafe(ChessPiece piece, int startRow, int startColumn,
+      int endRow, int endColumn) {
     // SAVE CURRENT BOARD STATE
     ChessPiece? originalDestinationPiece = board[endRow][endColumn];
 
@@ -549,14 +568,56 @@ class _GameBoardState extends State<GameBoard> {
 
   // RESET TO NEW GAME
   void resetGame() {
-    Navigator.pop(context);
-    _initializeBoard();
-    checkStatus = false;
-    whiteCaptures.clear();
-    blackCaptures.clear();
-    whiteKingPosition = [7, 4];
-    blackKingPosition = [0, 4];
-    setState(() {});
+    setState(() {
+      _initializeBoard();
+      selectedPiece = null;
+      selectedRow = -1;
+      selectedColumn = -1;
+      validMoves = [];
+      whiteTurn = true;
+      checkStatus = false;
+      gameStarted = false;
+      gameOver = false;
+      whiteCaptures.clear();
+      blackCaptures.clear();
+      whiteKingPosition = [7, 4];
+      blackKingPosition = [0, 4];
+    });
+  }
+
+  // NEW GAME BUTTON: ASK FIRST IF A GAME IS IN PROGRESS
+  Future<void> _newGamePressed() async {
+    if (gameStarted && !gameOver) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          scrollable: true,
+          title: const Text("Start a new game?"),
+          content: const Text("The current game will be lost."),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text("Cancel"),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text("Start New Game"),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    resetGame();
+  }
+
+  String get _statusText {
+    if (gameOver) {
+      // THE SIDE TO MOVE IS THE ONE THAT WAS MATED
+      return whiteTurn ? "Checkmate: Black wins" : "Checkmate: White wins";
+    }
+    final turn = whiteTurn ? "White to move" : "Black to move";
+    return checkStatus ? "$turn (check)" : turn;
   }
 
   @override
@@ -564,69 +625,143 @@ class _GameBoardState extends State<GameBoard> {
     return Scaffold(
       backgroundColor: CustomColors.backgroundColor,
       body: SafeArea(
-        child: Column(
-          children: [
-            // WHITE CAPTURES
-            Expanded(
-              child: GridView.builder(
-                itemCount: whiteCaptures.length,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 8),
-                itemBuilder: (context, index) => DeadPiece(
-                    imagePath: whiteCaptures[index].imagePath, isWhite: true),
-              ),
-            ),
-            // GAME STATUS
-            Text(checkStatus ? "CHECK" : ""),
-            // GAME BOARD
-            Expanded(
-              flex: 3,
-              child: GridView.builder(
-                  itemCount: 8 * 8,
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 8),
-                  itemBuilder: (context, index) {
-                    // Get position of this square
-                    int row = index ~/ 8;
-                    int column = index % 8;
-
-                    // Check if square is selected
-                    bool isSelected =
-                        selectedRow == row && selectedColumn == column;
-
-                    //Check if this square is a valid move
-                    bool isValidMove = false;
-                    for (var position in validMoves) {
-                      if (position[0] == row && position[1] == column) {
-                        isValidMove = true;
-                      }
-                    }
-
-                    return Square(
-                      isWhite: isWhite(index),
-                      piece: board[row][column],
-                      isSelected: isSelected,
-                      isValidMove: isValidMove,
-                      onTap: () => pieceSelected(row, column),
-                    );
-                  }),
-            ),
-            // BLACK CAPTURES
-            Expanded(
-              child: GridView.builder(
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: blackCaptures.length,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 8),
-                itemBuilder: (context, index) => DeadPiece(
-                    imagePath: blackCaptures[index].imagePath, isWhite: false),
-              ),
-            ),
-          ],
+        // LARGER TEXT WOULD PUSH THE BOARD OFF SMALL SCREENS
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 2,
+          child: LayoutBuilder(
+            builder: (context, constraints) =>
+                constraints.maxWidth > constraints.maxHeight
+                    ? _buildWideLayout(constraints)
+                    : _buildTallLayout(),
+          ),
         ),
       ),
+    );
+  }
+
+  // PORTRAIT: STATUS ON TOP, BOARD BETWEEN THE CAPTURE TRAYS
+  Widget _buildTallLayout() {
+    const double minTrayHeight = 40;
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: [
+              Expanded(child: _buildStatus(Alignment.centerLeft)),
+              const SizedBox(width: 8),
+              _buildNewGameButton(),
+            ],
+          ),
+        ),
+        Expanded(
+          child: LayoutBuilder(builder: (context, constraints) {
+            final boardSize = max(
+                0.0,
+                min(constraints.maxWidth,
+                    constraints.maxHeight - 2 * minTrayHeight));
+            return Column(
+              children: [
+                Expanded(child: CaptureTray(pieces: whiteCaptures)),
+                _buildBoard(boardSize),
+                Expanded(child: CaptureTray(pieces: blackCaptures)),
+              ],
+            );
+          }),
+        ),
+      ],
+    );
+  }
+
+  // LANDSCAPE, TABLET AND DESKTOP: BOARD WITH A SIDE PANEL
+  Widget _buildWideLayout(BoxConstraints constraints) {
+    const double minPanelWidth = 180;
+    const double maxPanelWidth = 360;
+
+    final boardSize = max(
+        0.0, min(constraints.maxHeight, constraints.maxWidth - minPanelWidth));
+    final panelWidth = min(maxPanelWidth, constraints.maxWidth - boardSize);
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        _buildBoard(boardSize),
+        SizedBox(
+          width: panelWidth,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Column(
+              children: [
+                Expanded(child: CaptureTray(pieces: whiteCaptures)),
+                _buildStatus(Alignment.center),
+                const SizedBox(height: 8),
+                _buildNewGameButton(),
+                Expanded(child: CaptureTray(pieces: blackCaptures)),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ONE LINE, SHRUNK TO FIT, SO THE BOARD NEVER MOVES WHEN THE TEXT CHANGES
+  Widget _buildStatus(Alignment alignment) {
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: alignment,
+      child: Text(
+        _statusText,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNewGameButton() {
+    return OutlinedButton(
+      onPressed: _newGamePressed,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: Colors.white,
+        side: const BorderSide(color: Colors.white),
+      ),
+      child: const Text("New Game"),
+    );
+  }
+
+  Widget _buildBoard(double size) {
+    return SizedBox.square(
+      dimension: size,
+      child: GridView.builder(
+          itemCount: 8 * 8,
+          padding: EdgeInsets.zero,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 8),
+          itemBuilder: (context, index) {
+            // Get position of this square
+            int row = index ~/ 8;
+            int column = index % 8;
+
+            // Check if square is selected
+            bool isSelected = selectedRow == row && selectedColumn == column;
+
+            //Check if this square is a valid move
+            bool isValidMove =
+                validMoves.any((move) => move[0] == row && move[1] == column);
+
+            return Square(
+              isWhite: isWhite(index),
+              piece: board[row][column],
+              isSelected: isSelected,
+              isValidMove: isValidMove,
+              onTap: () => pieceSelected(row, column),
+            );
+          }),
     );
   }
 }
