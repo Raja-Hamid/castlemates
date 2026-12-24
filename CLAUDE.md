@@ -11,7 +11,7 @@ flutter pub get
 flutter run                                   # add -d chrome / -d macos etc.
 flutter analyze                               # flutter_lints defaults
 flutter test
-flutter test test/widget_test.dart            # single file
+flutter test test/chess_game_test.dart        # single file
 flutter test --plain-name "name of the test"  # single test
 flutter build apk                             # or ios / web / macos
 ```
@@ -21,38 +21,31 @@ Recent Flutter SDKs (seen with 3.47) rewrite `pubspec.lock` on `pub get` and `an
 ## Current state
 
 - `main.dart` launches `GameBoard` (`lib/ui/screens/game_board.dart`). `lib/ui/screens/chess_board.dart` is an unused, empty placeholder.
-- `test/widget_test.dart` plays games by tapping the real app and checks that the whole board is reachable at several screen sizes. The rules have no unit tests of their own.
+- `test/chess_game_test.dart` tests the rules, including perft (move counts compared with published numbers). `test/widget_test.dart` plays games by tapping the real app and checks that the whole board is reachable at several screen sizes.
 - `flutter_screenutil` is a declared dependency but is not used anywhere.
 
 ## Architecture
 
-All game state and rules live in the private `_GameBoardState` in `game_board.dart`, managed with plain `setState`. There is no separate engine or model layer, so the rules can only be tested through the widget unless they are extracted first. The files in `lib/ui/widgets/` are presentational, except that the `ChessPiece` model and `ChessPieceType` enum are in `lib/ui/widgets/piece.dart`.
+- `lib/game/` is pure Dart with no Flutter imports. `ChessGame` (`chess_game.dart`) owns the board, turn, captures and result, and is the only place that knows the rules.
+- `lib/ui/` draws a `ChessGame` and holds only UI state (the selected square and its highlighted moves), using plain `setState`.
 
-**Board coordinates.** `board[row][column]` is an 8×8 `List<List<ChessPiece?>>`. Row 0 is black's back rank and row 7 is white's, so white pawns move by -1. Moves are `[row, column]` lists.
+**Board coordinates.** A `BoardSquare` is a `({int row, int column})` record, so squares compare by value. Row 0 is black's back rank and row 7 is white's, so white pawns move by -1.
 
-**Turn flow.** `Square.onTap` → `pieceSelected` (select, reselect or move) → `movePiece` (captures, king position, check and checkmate, then flips `whiteTurn`). `pieceSelected` then recomputes `validMoves`, which drives the highlighting.
+**Turn flow.** `Square.onTap` → `_GameBoardState.squareTapped` → `ChessGame.legalMovesFrom` to select, or `ChessGame.move` to play. `move` rejects illegal moves by returning false, then records the capture, flips the turn and updates `isCheck` and `status`.
 
-**Move generation has two layers:**
-- `calculateRawValidMoves` gives per-piece movement and blocking, ignoring check.
-- `calculateRealValidMoves(..., checkSimulation)` drops moves that leave the mover's own king in check, using `simulatedMoveIsSafe`. That method temporarily mutates `board` and the king position, calls `isKingInCheck`, then restores them.
+**Move generation has two layers.** `_candidateMoves` gives per-piece movement, ignoring check. `legalMovesFrom` drops moves that leave the mover's own king attacked, using `_keepsKingSafe`, which plays the move on the real board and takes it back.
 
-`isKingInCheck` must pass `checkSimulation: false`; passing `true` would recurse infinitely.
-
-**State that must stay in sync:**
-- `whiteKingPosition` / `blackKingPosition` are cached separately from `board`. Any code that moves a king, including in simulation, must update them.
-- `simulatedMoveIsSafe` only undoes a single from/to move. Moves that touch other squares (castling, en passant) need extra handling there and in `movePiece`.
+**Adding special moves.** `_movePiece` and the undo in `_keepsKingSafe` handle a single from/to move, so castling and en passant need extra handling in both. New state must also be added to `ChessGame.copy`, and `fromFen` currently ignores every field after the side to move.
 
 **Naming traps:**
-- `whiteCaptures` holds captured white pieces, not pieces captured by white. The same applies to `blackCaptures`.
+- `capturedPieces(white: true)` returns white pieces that were captured, not pieces captured by white.
 - The top-level `isWhite(index)` in `lib/methods/methods.dart` is the colour of a square; `ChessPiece.isWhite` is the side.
-- `isKingInCheck(bool king)` and `isCheckMate(isWhiteKing)` take `true` for the white king.
+- After checkmate, `isWhiteTurn` is the side that lost.
 
 **Not implemented:** castling, en passant, promotion, stalemate and other draws.
 
 **Layout.** `build` picks a tall layout (status bar on top, board between the capture trays) or a wide one (board plus side panel). The board size is computed from both dimensions; its `GridView` cannot scroll, so a board bigger than its space would be silently clipped.
 
-**New game.** Any new state field must also be reset in `resetGame`, which lists every field by hand. It does no navigation; dialogs close themselves.
-
 ## Assets
 
-Each piece type has one SVG in `assets/images/Chess Icons/` (the space in the path is intentional), shared by both sides and tinted with a `ColorFilter` in `Square` and `DeadPiece`.
+Each piece type has one SVG in `assets/images/Chess Icons/` (the space in the path is intentional), shared by both sides and mapped in `lib/ui/piece_images.dart` and tinted with a `ColorFilter` in `Square` and `DeadPiece`.

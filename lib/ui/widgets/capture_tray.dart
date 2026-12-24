@@ -1,5 +1,6 @@
+import 'package:chess/game/piece.dart';
+import 'package:chess/ui/piece_images.dart';
 import 'package:chess/ui/widgets/dead_piece.dart';
-import 'package:chess/ui/widgets/piece.dart';
 import 'package:flutter/material.dart';
 
 /// Shows captured pieces in up to two rows of eight, shrinking them to fit
@@ -32,7 +33,8 @@ class CaptureTray extends StatelessWidget {
             physics: const NeverScrollableScrollPhysics(),
             children: [
               for (final piece in pieces)
-                DeadPiece(imagePath: piece.imagePath, isWhite: piece.isWhite),
+                DeadPiece(
+                    imagePath: piece.type.imagePath, isWhite: piece.isWhite),
             ],
           ),
         ),

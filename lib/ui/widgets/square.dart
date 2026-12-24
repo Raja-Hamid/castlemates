@@ -1,5 +1,6 @@
 import 'package:chess/constants/colors.dart';
-import 'package:chess/ui/widgets/piece.dart';
+import 'package:chess/game/piece.dart';
+import 'package:chess/ui/piece_images.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -41,7 +42,7 @@ class Square extends StatelessWidget {
               width: 37,
               child: piece != null
                   ? SvgPicture.asset(
-                      piece!.imagePath,
+                      piece!.type.imagePath,
                       colorFilter: ColorFilter.mode(
                           piece!.isWhite ? Colors.white : Colors.black,
                           BlendMode.srcIn),
