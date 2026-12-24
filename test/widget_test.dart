@@ -1,3 +1,4 @@
+import 'package:chess/game/piece.dart';
 import 'package:chess/main.dart';
 import 'package:chess/ui/widgets/square.dart';
 import 'package:flutter/material.dart';
@@ -117,6 +118,63 @@ void main() {
     expect(squareWidget(tester, 'e4').piece, isNull);
     expect(squareWidget(tester, 'd7').isSelected, isFalse);
     expect(squareWidget(tester, 'd6').isValidMove, isFalse);
+    expect(find.text('White to move'), findsOneWidget);
+  });
+
+  const advancePawn = 'a2a4 b7b5 a4b5 a7a6 b5a6 c8b7 a6b7 h7h6';
+
+  testWidgets('a pawn is promoted to the piece the player picks',
+      (tester) async {
+    await startApp(tester);
+    await play(tester, advancePawn);
+    await play(tester, 'b7a8');
+    expect(find.text('Promote pawn to'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Knight'));
+    await tester.pumpAndSettle();
+    expect(squareWidget(tester, 'a8').piece!.type, ChessPieceType.knight);
+    expect(squareWidget(tester, 'a8').piece!.isWhite, isTrue);
+    expect(find.text('Black to move'), findsOneWidget);
+  });
+
+  testWidgets('closing the promotion dialog cancels the move', (tester) async {
+    await startApp(tester);
+    await play(tester, advancePawn);
+    await play(tester, 'b7a8');
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(squareWidget(tester, 'b7').piece!.type, ChessPieceType.pawn);
+    expect(squareWidget(tester, 'b7').isSelected, isTrue);
+    expect(find.text('White to move'), findsOneWidget);
+  });
+
+  testWidgets('every promotion choice fits a small screen with large text',
+      (tester) async {
+    await startApp(tester, size: const Size(320, 568), textScale: 3);
+    await play(tester, advancePawn);
+    await play(tester, 'b7a8');
+    for (final piece in ['Queen', 'Rook', 'Bishop', 'Knight']) {
+      expect(find.byTooltip(piece).hitTestable(), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('castling moves both pieces', (tester) async {
+    await startApp(tester);
+    await play(tester, 'e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 e1g1');
+    expect(squareWidget(tester, 'g1').piece!.type, ChessPieceType.king);
+    expect(squareWidget(tester, 'f1').piece!.type, ChessPieceType.rook);
+    expect(squareWidget(tester, 'h1').piece, isNull);
+  });
+
+  testWidgets('a draw is announced and can be followed by a new game',
+      (tester) async {
+    await startApp(tester);
+    await play(tester, 'g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8');
+    expect(find.text("It's a draw"), findsOneWidget);
+    expect(find.text('Draw: threefold repetition'), findsOneWidget);
+    await tester.tap(find.text('Play Again'));
+    await tester.pumpAndSettle();
     expect(find.text('White to move'), findsOneWidget);
   });
 

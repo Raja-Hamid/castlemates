@@ -31,11 +31,19 @@ int perft(ChessGame game, int depth) {
     final from = (row: index ~/ 8, column: index % 8);
     final moves = game.legalMovesFrom(from);
     if (depth == 1) {
-      count += moves.length;
+      for (final to in moves) {
+        count += game.isPromotion(from, to) ? 4 : 1;
+      }
       continue;
     }
     for (final to in moves) {
-      count += perft(ChessGame.copy(game)..move(from, to), depth - 1);
+      for (final promoteTo in game.isPromotion(from, to)
+          ? ChessGame.promotionChoices
+          : const [null]) {
+        final next = ChessGame.copy(game);
+        expect(next.move(from, to, promoteTo: promoteTo), isTrue);
+        count += perft(next, depth - 1);
+      }
     }
   }
   return count;
@@ -49,12 +57,35 @@ void main() {
           [20, 400, 8902, 197281]);
     });
 
-    test('middlegame position', () {
-      final game = ChessGame.fromFen(
-          'r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w');
-      expect([for (var depth = 1; depth <= 3; depth++) perft(game, depth)],
-          [46, 2079, 89890]);
-    });
+    // Positions chosen to stress castling, en passant, promotion and pins.
+    // https://www.chessprogramming.org/Perft_Results
+    for (final (fen, counts) in [
+      (
+        'r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1',
+        [48, 2039, 97862]
+      ),
+      ('8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1', [14, 191, 2812, 43238]),
+      (
+        'r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1',
+        [6, 264, 9467]
+      ),
+      (
+        'rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8',
+        [44, 1486, 62379]
+      ),
+      (
+        'r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10',
+        [46, 2079, 89890]
+      ),
+    ]) {
+      test(fen, () {
+        final game = ChessGame.fromFen(fen);
+        expect([
+          for (var depth = 1; depth <= counts.length; depth++)
+            perft(game, depth)
+        ], counts);
+      });
+    }
   });
 
   group('legal moves', () {
@@ -93,7 +124,7 @@ void main() {
     });
 
     test('kings cannot stand next to each other', () {
-      final game = ChessGame.fromFen('8/8/8/3k4/8/3K4/8/8 w');
+      final game = ChessGame.fromFen('8/p7/8/3k4/8/3K4/8/8 w');
       expect(movesFrom(game, 'd3'), {'c3', 'e3', 'c2', 'd2', 'e2'});
     });
 
@@ -105,6 +136,179 @@ void main() {
       expect(game.isWhiteTurn, isTrue);
       expect(game.hasStarted, isFalse);
       expect(perft(game, 1), 20);
+    });
+  });
+
+  group('castling', () {
+    const open = 'r3k2r/8/8/8/8/8/8/R3K2R';
+
+    test('moves the king two squares and the rook next to it', () {
+      final game = ChessGame.fromFen('$open w KQkq');
+      play(game, 'e1g1 e8c8');
+      expect(game.pieceAt(sq('g1'))?.type, ChessPieceType.king);
+      expect(game.pieceAt(sq('f1'))?.type, ChessPieceType.rook);
+      expect(game.pieceAt(sq('h1')), isNull);
+      expect(game.pieceAt(sq('c8'))?.type, ChessPieceType.king);
+      expect(game.pieceAt(sq('d8'))?.type, ChessPieceType.rook);
+      expect(game.pieceAt(sq('a8')), isNull);
+    });
+
+    /// Where the king on e1 can castle to after some moves.
+    Set<String> castles(String fen, [String moves = '']) {
+      final game = ChessGame.fromFen(fen);
+      if (moves.isNotEmpty) play(game, moves);
+      return movesFrom(game, 'e1').intersection({'c1', 'g1'});
+    }
+
+    test('is lost for good once the king or that rook moves', () {
+      expect(castles('$open w KQkq'), {'c1', 'g1'});
+      expect(castles('$open w KQkq', 'e1e2 a8b8 e2e1 b8a8'), isEmpty);
+      expect(castles('$open w KQkq', 'h1h2 a8b8 h2h1 b8a8'), {'c1'});
+    });
+
+    test('is lost when the rook is captured, even if another replaces it', () {
+      // The h8 rook takes h1, is retaken, and White's new rook is on h1.
+      expect(
+          castles('r3k2r/8/8/8/8/6N1/8/R3K2R b KQkq',
+              'h8h1 g3h1 a8b8 h1g3 b8a8 a1d1 a8b8 d1d2 b8a8 d2h2 a8b8 h2h1 b8a8'),
+          isEmpty);
+    });
+
+    test('is not allowed out of, through or into check, or past a piece', () {
+      expect(castles('4k3/8/8/8/8/8/4r3/R3K2R w KQ'), isEmpty);
+      expect(castles('4kr2/8/8/8/8/8/8/R3K2R w KQ'), {'c1'});
+      expect(castles('4k1r1/8/8/8/8/8/8/R3K2R w KQ'), {'c1'});
+      expect(castles('4k3/8/8/8/8/8/8/RN2K1NR w KQ'), isEmpty);
+    });
+
+    test('is allowed when only the rook passes an attacked square', () {
+      expect(castles('1r2k3/8/8/8/8/8/8/R3K2R w KQ'), {'c1', 'g1'});
+    });
+  });
+
+  group('en passant', () {
+    test('captures the pawn that jumped past', () {
+      final game = ChessGame();
+      play(game, 'e2e4 a7a6 e4e5 d7d5');
+      expect(movesFrom(game, 'e5'), {'e6', 'd6'});
+      play(game, 'e5d6');
+      expect(game.pieceAt(sq('d5')), isNull);
+      expect(game.pieceAt(sq('d6'))?.isWhite, isTrue);
+      expect(game.capturedPieces(white: false), hasLength(1));
+    });
+
+    test('is only possible straight away', () {
+      final game = ChessGame();
+      play(game, 'e2e4 a7a6 e4e5 d7d5 h2h3 h7h6');
+      expect(movesFrom(game, 'e5'), {'e6'});
+    });
+
+    test('is not allowed if removing both pawns exposes the king', () {
+      final game = ChessGame.fromFen('4k3/8/8/K2pP2r/8/8/8/8 w - d6');
+      expect(movesFrom(game, 'e5'), {'e6'});
+    });
+
+    test('can be the only escape from checkmate', () {
+      final game = ChessGame.fromFen('8/8/5Q2/7k/5p2/7P/6P1/7K w');
+      play(game, 'g2g4');
+      expect(game.isCheck, isTrue);
+      expect(game.status, GameStatus.playing);
+      expect(movesFrom(game, 'f4'), {'g3'});
+    });
+  });
+
+  group('promotion', () {
+    test('turns the pawn into the chosen piece', () {
+      for (final choice in ChessGame.promotionChoices) {
+        final game = ChessGame.fromFen('1n2k3/P7/8/8/8/8/8/4K3 w');
+        expect(game.isPromotion(sq('a7'), sq('b8')), isTrue);
+        expect(game.move(sq('a7'), sq('b8'), promoteTo: choice), isTrue);
+        expect(game.pieceAt(sq('b8'))?.type, choice);
+        expect(game.pieceAt(sq('b8'))?.isWhite, isTrue);
+        expect(game.capturedPieces(white: false), hasLength(1));
+      }
+    });
+
+    test('needs a valid choice', () {
+      final game = ChessGame.fromFen('4k3/P7/8/8/8/8/8/4K3 w');
+      for (final choice in [null, ChessPieceType.king, ChessPieceType.pawn]) {
+        expect(game.move(sq('a7'), sq('a8'), promoteTo: choice), isFalse);
+      }
+      expect(game.isWhiteTurn, isTrue);
+      expect(game.pieceAt(sq('a7')), isNotNull);
+    });
+
+    test('can give checkmate', () {
+      final game = ChessGame.fromFen('6k1/P4ppp/8/8/8/8/8/6K1 w');
+      game.move(sq('a7'), sq('a8'), promoteTo: ChessPieceType.rook);
+      expect(game.status, GameStatus.checkmate);
+    });
+  });
+
+  group('draws', () {
+    test('stalemate', () {
+      final game = ChessGame();
+      play(
+          game,
+          'e2e3 a7a5 d1h5 a8a6 h5a5 h7h5 h2h4 a6h6 a5c7 f7f6 c7d7 e8f7 d7b7 '
+          'd8d3 b7b8 d3h7 b8c8 f7g6 c8e6');
+      expect(game.status, GameStatus.stalemate);
+      expect(game.isCheck, isFalse);
+    });
+
+    test('insufficient material', () {
+      for (final (placement, isDraw) in [
+        ('4k3/8/8/8/8/8/8/4K3', true),
+        ('4k3/8/8/8/8/8/8/4KN2', true),
+        ('4k3/8/8/8/8/8/8/4KB2', true),
+        // Bishops on squares of the same colour, then of opposite colours.
+        ('2b1k3/8/8/8/8/8/8/4KB2', true),
+        ('4kb2/8/8/8/8/8/8/4KB2', false),
+        ('4kn2/8/8/8/8/8/8/4KB2', false),
+        ('4k3/8/8/8/8/8/8/3NKN2', false),
+        ('4k3/8/8/8/8/8/4P3/4K3', false),
+        ('4k3/8/8/8/8/8/8/4K2R', false),
+      ]) {
+        expect(ChessGame.fromFen('$placement w').status,
+            isDraw ? GameStatus.insufficientMaterial : GameStatus.playing,
+            reason: placement);
+      }
+    });
+
+    test('the third occurrence of a position', () {
+      final game = ChessGame();
+      play(game, 'g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1');
+      expect(game.status, GameStatus.playing);
+      play(game, 'f6g8');
+      expect(game.status, GameStatus.threefoldRepetition);
+      expect(game.move(sq('e2'), sq('e4')), isFalse);
+    });
+
+    test('positions with different castling rights are different', () {
+      // The first king move gives up castling, so the start does not count.
+      final game = ChessGame.fromFen('r3k3/8/8/8/8/8/8/4K2R w Kq');
+      play(game, 'e1e2 e8e7 e2e1 e7e8 e1e2 e8e7 e2e1 e7e8');
+      expect(game.status, GameStatus.playing);
+      play(game, 'e1e2');
+      expect(game.status, GameStatus.playing);
+    });
+
+    test('50 moves each without a capture or pawn move', () {
+      final game = ChessGame.fromFen('4k3/8/8/8/8/8/4P3/R3K3 w - - 98 80');
+      play(game, 'a1a2');
+      expect(game.status, GameStatus.playing);
+      play(game, 'e8d8');
+      expect(game.status, GameStatus.fiftyMoveRule);
+
+      final reset = ChessGame.fromFen('4k3/8/8/8/8/8/4P3/R3K3 w - - 99 80');
+      play(reset, 'e2e4 e8d8');
+      expect(reset.status, GameStatus.playing);
+    });
+
+    test('checkmate on the last quiet move still wins', () {
+      final game = ChessGame.fromFen('6k1/5ppp/8/8/8/8/8/R3K3 w - - 99 80');
+      play(game, 'a1a8');
+      expect(game.status, GameStatus.checkmate);
     });
   });
 
@@ -160,6 +364,11 @@ void main() {
       '4k3/8/8/8/8/8/9/4K3 w',
       '4k3/8/8/8/8/8/8/4X3 w',
       '4k3/8/8/8/8/8/8/8 w',
+      '4k3/8/8/8/8/8/8/4K3 w K',
+      '4k3/8/8/8/8/8/8/4K2R w X',
+      '4k3/8/8/8/8/8/4P3/4K3 w - e3',
+      '4k3/8/8/8/8/8/4P3/4K3 w - z9',
+      '4k3/8/8/8/8/8/4P3/4K3 w - - many',
     ]) {
       expect(() => ChessGame.fromFen(fen), throwsFormatException, reason: fen);
     }

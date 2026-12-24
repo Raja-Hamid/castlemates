@@ -31,18 +31,18 @@ Recent Flutter SDKs (seen with 3.47) rewrite `pubspec.lock` on `pub get` and `an
 
 **Board coordinates.** A `BoardSquare` is a `({int row, int column})` record, so squares compare by value. Row 0 is black's back rank and row 7 is white's, so white pawns move by -1.
 
-**Turn flow.** `Square.onTap` → `_GameBoardState.squareTapped` → `ChessGame.legalMovesFrom` to select, or `ChessGame.move` to play. `move` rejects illegal moves by returning false, then records the capture, flips the turn and updates `isCheck` and `status`.
+**Turn flow.** `Square.onTap` → `_GameBoardState.squareTapped` → `ChessGame.legalMovesFrom` to select, or `ChessGame.move` to play. Promotions first ask through `PromotionDialog`, since `move` requires `promoteTo` for them. `move` returns false, changing nothing, for anything illegal.
 
-**Move generation has two layers.** `_candidateMoves` gives per-piece movement, ignoring check. `legalMovesFrom` drops moves that leave the mover's own king attacked, using `_keepsKingSafe`, which plays the move on the real board and takes it back.
+**Move generation has two layers.** `_candidateMoves` gives per-piece movement, ignoring check. `_legalMovesFrom` drops moves that leave the mover's own king attacked, using `_keepsKingSafe`, which plays the move on the real board and takes it back. The public `legalMovesFrom` also returns nothing once the game is over.
 
-**Adding special moves.** `_movePiece` and the undo in `_keepsKingSafe` handle a single from/to move, so castling and en passant need extra handling in both. New state must also be added to `ChessGame.copy`, and `fromFen` currently ignores every field after the side to move.
+**Special moves.** Castling is a two-column king move; `_castlingRooks` holds the corners whose rook may still castle. En passant captures a square other than the destination, so always use `_captureSquare`. New state must also be added to `ChessGame.copy`, and to `_positionKey` if it changes which moves are available.
+
+**Draws are automatic.** Threefold repetition and the 50-move rule end the game at once, where tournament rules would need a player to claim them.
 
 **Naming traps:**
 - `capturedPieces(white: true)` returns white pieces that were captured, not pieces captured by white.
 - The top-level `isWhite(index)` in `lib/methods/methods.dart` is the colour of a square; `ChessPiece.isWhite` is the side.
 - After checkmate, `isWhiteTurn` is the side that lost.
-
-**Not implemented:** castling, en passant, promotion, stalemate and other draws.
 
 **Layout.** `build` picks a tall layout (status bar on top, board between the capture trays) or a wide one (board plus side panel). The board size is computed from both dimensions; its `GridView` cannot scroll, so a board bigger than its space would be silently clipped.
 

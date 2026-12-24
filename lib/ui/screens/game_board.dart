@@ -2,8 +2,10 @@ import 'dart:math';
 
 import 'package:chess/constants/colors.dart';
 import 'package:chess/game/chess_game.dart';
+import 'package:chess/game/piece.dart';
 import 'package:chess/methods/methods.dart';
 import 'package:chess/ui/widgets/capture_tray.dart';
+import 'package:chess/ui/widgets/promotion_dialog.dart';
 import 'package:chess/ui/widgets/square.dart';
 import 'package:flutter/material.dart';
 
@@ -19,7 +21,7 @@ class _GameBoardState extends State<GameBoard> {
   BoardSquare? selectedSquare;
   List<BoardSquare> validMoves = [];
 
-  void squareTapped(BoardSquare square) {
+  Future<void> squareTapped(BoardSquare square) async {
     if (game.isOver) return;
 
     if (game.pieceAt(square)?.isWhite == game.isWhiteTurn) {
@@ -27,13 +29,27 @@ class _GameBoardState extends State<GameBoard> {
         selectedSquare = square;
         validMoves = game.legalMovesFrom(square);
       });
-    } else if (validMoves.contains(square)) {
-      setState(() {
-        game.move(selectedSquare!, square);
-        _clearSelection();
-      });
-      if (game.isOver) _showCheckmateDialog();
+      return;
     }
+
+    if (!validMoves.contains(square)) return;
+    final from = selectedSquare!;
+
+    ChessPieceType? promoteTo;
+    if (game.isPromotion(from, square)) {
+      promoteTo = await showDialog<ChessPieceType>(
+        context: context,
+        builder: (_) => PromotionDialog(isWhite: game.isWhiteTurn),
+      );
+      // CLOSED WITHOUT CHOOSING: THE MOVE IS NOT PLAYED
+      if (promoteTo == null || !mounted) return;
+    }
+
+    setState(() {
+      game.move(from, square, promoteTo: promoteTo);
+      _clearSelection();
+    });
+    if (game.isOver) _showGameOverDialog();
   }
 
   void _clearSelection() {
@@ -51,15 +67,29 @@ class _GameBoardState extends State<GameBoard> {
   // THE SIDE TO MOVE IS THE ONE THAT WAS MATED
   String get _winner => game.isWhiteTurn ? "Black" : "White";
 
-  void _showCheckmateDialog() {
+  void _showGameOverDialog() {
     // READ NOW: PLAY AGAIN RESETS THE GAME WHILE THE DIALOG IS STILL CLOSING
-    final winner = _winner;
+    final title =
+        game.status == GameStatus.checkmate ? "CHECKMATE!" : "It's a draw";
+    final message = switch (game.status) {
+      GameStatus.checkmate => "$_winner wins",
+      GameStatus.stalemate =>
+        "Stalemate: ${game.isWhiteTurn ? "White" : "Black"} has no legal move",
+      GameStatus.insufficientMaterial =>
+        "Neither side has enough pieces left to checkmate",
+      GameStatus.threefoldRepetition =>
+        "The same position has occurred three times",
+      GameStatus.fiftyMoveRule =>
+        "50 moves each without a capture or pawn move",
+      GameStatus.playing => "",
+    };
+
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
         scrollable: true,
-        title: const Text("CHECKMATE!"),
-        content: Text("$winner wins"),
+        title: Text(title),
+        content: Text(message),
         actions: [
           TextButton(
             onPressed: () {
@@ -100,9 +130,15 @@ class _GameBoardState extends State<GameBoard> {
   }
 
   String get _statusText {
-    if (game.isOver) return "Checkmate: $_winner wins";
     final turn = game.isWhiteTurn ? "White to move" : "Black to move";
-    return game.isCheck ? "$turn (check)" : turn;
+    return switch (game.status) {
+      GameStatus.playing => game.isCheck ? "$turn (check)" : turn,
+      GameStatus.checkmate => "Checkmate: $_winner wins",
+      GameStatus.stalemate => "Draw: stalemate",
+      GameStatus.insufficientMaterial => "Draw: insufficient material",
+      GameStatus.threefoldRepetition => "Draw: threefold repetition",
+      GameStatus.fiftyMoveRule => "Draw: 50-move rule",
+    };
   }
 
   @override
