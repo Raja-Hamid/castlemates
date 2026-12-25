@@ -4,6 +4,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A local two-player (pass-and-play) chess app in Flutter. There is no AI opponent, networking or persistence.
 
+The app is called Castlemates to users and `tech.zephyro.chess` to the stores; the Dart package is still `chess`.
+
 ## Commands
 
 ```sh
@@ -53,3 +55,5 @@ Recent Flutter SDKs (seen with 3.47) rewrite `pubspec.lock` on `pub get` and `an
 Each piece type has one SVG in `assets/images/Chess Icons/` (the space in the path is intentional), shared by both sides. `lib/ui/piece_images.dart` maps types to files and relative sizes; `PieceIcon` tints and draws them everywhere.
 
 Pieces have no outline, so anything one can stand on must be a mid-tone. A test checks that every such colour in `CustomColors` has 3:1 contrast with both white and black.
+
+The app icon's source is `branding/icon.svg` (a rook formed by two facing profiles; the split background is part of the drawing). The PNGs, the Windows `.ico` and Android's vectors in `res/drawable/ic_launcher_*.xml` are exported from it by hand, so change them together.

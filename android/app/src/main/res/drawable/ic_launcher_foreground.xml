@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same shape as branding/icon.svg, scaled to fit the round mask. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group
+        android:pivotX="512"
+        android:pivotY="512"
+        android:scaleX="0.94"
+        android:scaleY="0.94">
+        <path
+            android:fillColor="#FFEBCF"
+            android:strokeColor="#FFEBCF"
+            android:strokeWidth="12"
+            android:strokeLineJoin="round"
+            android:pathData="M512,238 L474,238 L474,308 L384,308 L384,238 L308,238 L308,336 L376,378 C408,398 432,414 432,442 C432,460 412,466 412,484 C412,502 446,520 468,543 C480,556 474,570 456,573 C441,575 434,579 437,588 C440,597 459,601 459,612 C459,621 451,624 445,625 C440,626 440,631 445,632 C451,633 456,637 456,646 C456,658 436,658 435,671 C434,683 456,684 456,704 C456,728 420,734 382,737 L308,744 L308,786 L512,786 L716,786 L716,744 L642,737 C604,734 568,728 568,704 C568,684 590,683 589,671 C588,658 568,658 568,646 C568,637 573,633 579,632 C584,631 584,626 579,625 C573,624 565,621 565,612 C565,601 584,597 587,588 C590,579 583,575 568,573 C550,570 544,556 556,543 C578,520 612,502 612,484 C612,466 592,460 592,442 C592,414 616,398 648,378 L716,336 L716,238 L640,238 L640,308 L550,308 L550,238 L512,238 Z" />
+    </group>
+</vector>

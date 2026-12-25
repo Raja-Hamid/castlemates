@@ -1,4 +1,4 @@
-package com.example.chess
+package tech.zephyro.chess
 
 import io.flutter.embedding.android.FlutterActivity
 
