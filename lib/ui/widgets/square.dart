@@ -3,10 +3,12 @@ import 'package:chess/game/piece.dart';
 import 'package:chess/ui/widgets/piece_icon.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// One square, as screen readers and taps see it. It draws itself only when
+/// [isFlat]; otherwise the 3D scene shows through.
 class Square extends StatelessWidget {
   /// The algebraic name, e.g. "e4", read out by screen readers.
   final String name;
-  final bool isWhite;
+  final bool isLight;
   final ChessPiece? piece;
   final bool isSelected;
   final bool isValidMove;
@@ -14,17 +16,19 @@ class Square extends StatelessWidget {
   /// Whether the last move started or ended here.
   final bool isLastMove;
   final bool isCheckedKing;
+  final bool isFlat;
   final VoidCallback onTap;
 
   const Square({
     super.key,
     required this.name,
-    required this.isWhite,
+    required this.isLight,
     required this.piece,
     required this.isSelected,
     required this.isValidMove,
     required this.isLastMove,
     required this.isCheckedKing,
+    required this.isFlat,
     required this.onTap,
   });
 
@@ -41,15 +45,6 @@ class Square extends StatelessWidget {
     ].join(', ');
   }
 
-  Color get _color {
-    if (isCheckedKing) return CustomColors.checkedKing;
-    if (isSelected) return CustomColors.selectedSquare;
-    if (isLastMove) {
-      return isWhite ? CustomColors.lastMoveLight : CustomColors.lastMoveDark;
-    }
-    return isWhite ? CustomColors.lightSquare : CustomColors.darkSquare;
-  }
-
   @override
   Widget build(BuildContext context) {
     return Semantics(
@@ -58,69 +53,51 @@ class Square extends StatelessWidget {
       selected: isSelected,
       onTap: onTap,
       excludeSemantics: true,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          decoration: BoxDecoration(
-            color: _color,
-            border: isSelected
-                ? Border.all(color: Colors.white, width: 3)
-                : null,
-          ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              if (isValidMove && piece != null) const _CaptureMarker(),
-              if (piece != null)
-                FractionallySizedBox(
-                  widthFactor: 0.76,
-                  heightFactor: 0.76,
-                  child: PieceIcon(piece: piece!),
-                ),
-              if (isValidMove && piece == null) const _MoveMarker(),
-            ],
-          ),
-        ),
-      ),
+      child: isFlat
+          ? GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: _buildFlat(),
+            )
+          : const SizedBox.expand(),
     );
   }
-}
 
-/// A dot on an empty square the selected piece can move to.
-class _MoveMarker extends StatelessWidget {
-  const _MoveMarker();
-
-  @override
-  Widget build(BuildContext context) {
-    return FractionallySizedBox(
-      widthFactor: 0.36,
-      heightFactor: 0.36,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: CustomColors.moveMarker,
-          border: Border.all(color: Colors.white, width: 2),
-        ),
-      ),
-    );
-  }
-}
-
-/// A frame around a piece the selected piece can capture.
-class _CaptureMarker extends StatelessWidget {
-  const _CaptureMarker();
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildFlat() {
     return Container(
+      margin: const EdgeInsets.all(1),
       decoration: BoxDecoration(
-        border: Border.all(color: Colors.white, width: 2),
-      ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border.all(color: CustomColors.moveMarker, width: 3),
+        color: CustomColors.tile(
+          isLight: isLight,
+          isFlat: true,
+          isSelected: isSelected,
+          isLastMove: isLastMove,
+          isCheckedKing: isCheckedKing,
         ),
-        child: const SizedBox.expand(),
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          if (piece != null)
+            FractionallySizedBox(
+              widthFactor: 0.76,
+              heightFactor: 0.76,
+              child: PieceIcon(piece: piece!),
+            ),
+          if (isValidMove)
+            FractionallySizedBox(
+              widthFactor: piece == null ? 0.3 : 0.94,
+              heightFactor: piece == null ? 0.3 : 0.94,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: piece == null ? CustomColors.cream : null,
+                  border: Border.all(color: CustomColors.cream, width: 3),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

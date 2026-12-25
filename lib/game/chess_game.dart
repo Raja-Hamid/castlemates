@@ -181,6 +181,10 @@ class ChessGame {
 
   GameStatus get status => _status;
 
+  /// Whose moment it is: the side to move, or the winner after checkmate.
+  bool get isWhitesMoment =>
+      status == GameStatus.checkmate ? !isWhiteTurn : isWhiteTurn;
+
   bool get isOver => _status != GameStatus.playing;
 
   /// The captured pieces of one side, in the order they were taken.

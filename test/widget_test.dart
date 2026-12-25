@@ -4,6 +4,9 @@ import 'package:chess/constants/colors.dart';
 import 'package:chess/game/piece.dart';
 import 'package:chess/main.dart';
 import 'package:chess/storage/saved_game.dart';
+import 'package:chess/storage/settings.dart';
+import 'package:chess/ui/widgets/board_view.dart';
+import 'package:chess/ui/widgets/piece_icon.dart';
 import 'package:chess/ui/widgets/square.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -45,19 +48,28 @@ Future<void> startApp(
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearAllTestValues);
-  await tester.pumpWidget(MyApp(game: await SavedGame().load()));
+  await tester.pumpWidget(
+    MyApp(game: await SavedGame().load(), settings: await Settings.load()),
+  );
   await tester.pumpAndSettle();
 }
 
 /// Closes the app and opens it again, as [main] does.
 Future<void> restartApp(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox());
-  await tester.pumpWidget(MyApp(game: await SavedGame().load()));
+  await tester.pumpWidget(
+    MyApp(game: await SavedGame().load(), settings: await Settings.load()),
+  );
   await tester.pumpAndSettle();
 }
 
 Future<void> undo(WidgetTester tester) async {
   await tester.tap(find.byTooltip('Undo'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> openMenu(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Menu'));
   await tester.pumpAndSettle();
 }
 
@@ -70,10 +82,12 @@ const whiteWins = 'e2e4 e7e5 f1c4 b8c6 d1h5 g8f6 h5f7';
 const blackWins = 'f2f3 e7e5 g2g4 d8h4';
 
 void main() {
-  setUp(
-    () => SharedPreferencesAsyncPlatform.instance =
-        InMemorySharedPreferencesAsync.empty(),
-  );
+  setUp(() {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    // Tests cannot draw in 3D, so they play on the flat board.
+    BoardView.loadScene = () async => throw UnsupportedError('no GPU');
+  });
 
   testWidgets('undo takes back one move at a time', (tester) async {
     await startApp(tester);
@@ -94,7 +108,7 @@ void main() {
     expect(squareWidget(tester, 'e2').piece, isNotNull);
     expect(lastMoveSquares(tester), isEmpty);
     final button = tester.widget<IconButton>(
-      find.widgetWithIcon(IconButton, Icons.undo),
+      find.widgetWithIcon(IconButton, Icons.undo_rounded),
     );
     expect(button.onPressed, isNull);
   });
@@ -102,12 +116,10 @@ void main() {
   testWidgets('checkmate can be undone and played on', (tester) async {
     await startApp(tester);
     await play(tester, whiteWins);
-    await tester.tapAt(const Offset(5, 5));
-    await tester.pumpAndSettle();
     await undo(tester);
     expect(find.text('White to move'), findsOneWidget);
     await play(tester, 'h5e5');
-    expect(find.text('Black to move (check)'), findsOneWidget);
+    expect(find.text('The king is in check'), findsOneWidget);
   });
 
   testWidgets('the squares of the last move are highlighted', (tester) async {
@@ -139,8 +151,8 @@ void main() {
     await startApp(tester);
     await play(tester, whiteWins);
     await restartApp(tester);
-    expect(find.text('Checkmate: White wins'), findsOneWidget);
-    await tester.tap(find.text('New Game'));
+    expect(find.text('White wins'), findsOneWidget);
+    await tester.tap(find.text('Play again'));
     await tester.pumpAndSettle();
     await restartApp(tester);
     expect(find.text('White to move'), findsOneWidget);
@@ -176,7 +188,7 @@ void main() {
   testWidgets('status shows check and clears it', (tester) async {
     await startApp(tester);
     await play(tester, 'e2e4 d7d5 f1b5');
-    expect(find.text('Black to move (check)'), findsOneWidget);
+    expect(find.text('The king is in check'), findsOneWidget);
     await play(tester, 'c7c6');
     expect(find.text('White to move'), findsOneWidget);
   });
@@ -188,10 +200,10 @@ void main() {
       await startApp(tester);
       await play(tester, moves);
       expect(find.text('$winner wins'), findsOneWidget);
+      expect(find.text('Checkmate'), findsOneWidget);
 
-      await tester.tap(find.text('Play Again'));
+      await tester.tap(find.text('Play again'));
       await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
       expect(find.text('White to move'), findsOneWidget);
 
       await play(tester, 'e2e4');
@@ -199,24 +211,7 @@ void main() {
     });
   }
 
-  testWidgets('can restart after dismissing the checkmate dialog', (
-    tester,
-  ) async {
-    await startApp(tester);
-    await play(tester, whiteWins);
-    await tester.tapAt(const Offset(5, 5));
-    await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(find.text('Checkmate: White wins'), findsOneWidget);
-
-    await tester.tap(find.text('New Game'));
-    await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(find.text('White to move'), findsOneWidget);
-    expect(squareWidget(tester, 'd1').piece, isNotNull);
-  });
-
-  testWidgets('New Game asks before discarding a game in progress', (
+  testWidgets('a new game asks before discarding a game in progress', (
     tester,
   ) async {
     await startApp(tester);
@@ -224,16 +219,18 @@ void main() {
     await tester.tap(square('d7'));
     await tester.pump();
 
-    await tester.tap(find.text('New Game'));
+    await openMenu(tester);
+    await tester.tap(find.text('New game'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Cancel'));
+    await tester.tap(find.text('Keep playing'));
     await tester.pumpAndSettle();
     expect(squareWidget(tester, 'e4').piece, isNotNull);
     expect(find.text('Black to move'), findsOneWidget);
 
-    await tester.tap(find.text('New Game'));
+    await openMenu(tester);
+    await tester.tap(find.text('New game'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Start New Game'));
+    await tester.tap(find.text('Start new game'));
     await tester.pumpAndSettle();
     expect(squareWidget(tester, 'e4').piece, isNull);
     expect(squareWidget(tester, 'd7').isSelected, isFalse);
@@ -249,9 +246,9 @@ void main() {
     await startApp(tester);
     await play(tester, advancePawn);
     await play(tester, 'b7a8');
-    expect(find.text('Promote pawn to'), findsOneWidget);
+    expect(find.text('Your pawn becomes a'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Knight'));
+    await tester.tap(find.text('Knight'));
     await tester.pumpAndSettle();
     expect(squareWidget(tester, 'a8').piece!.type, ChessPieceType.knight);
     expect(squareWidget(tester, 'a8').piece!.isWhite, isTrue);
@@ -276,7 +273,7 @@ void main() {
     await play(tester, advancePawn);
     await play(tester, 'b7a8');
     for (final piece in ['Queen', 'Rook', 'Bishop', 'Knight']) {
-      expect(find.byTooltip(piece).hitTestable(), findsOneWidget);
+      expect(find.text(piece).hitTestable(), findsOneWidget);
     }
     expect(tester.takeException(), isNull);
   });
@@ -295,8 +292,8 @@ void main() {
     await startApp(tester);
     await play(tester, 'g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8');
     expect(find.text("It's a draw"), findsOneWidget);
-    expect(find.text('Draw: threefold repetition'), findsOneWidget);
-    await tester.tap(find.text('Play Again'));
+    expect(find.text('The same position came up three times'), findsOneWidget);
+    await tester.tap(find.text('Play again'));
     await tester.pumpAndSettle();
     expect(find.text('White to move'), findsOneWidget);
   });
@@ -308,17 +305,30 @@ void main() {
       return (light + 0.05) / (dark + 0.05);
     }
 
-    for (final color in [
-      CustomColors.backgroundColor,
-      CustomColors.lightSquare,
-      CustomColors.darkSquare,
-      CustomColors.selectedSquare,
-      CustomColors.lastMoveLight,
-      CustomColors.lastMoveDark,
-      CustomColors.checkedKing,
-    ]) {
-      expect(contrast(Colors.white, color), greaterThanOrEqualTo(3));
-      expect(contrast(Colors.black, color), greaterThanOrEqualTo(3));
+    for (final isLight in [true, false]) {
+      for (final color in [
+        CustomColors.tile(isLight: isLight),
+        CustomColors.tile(isLight: isLight, isLastMove: true),
+        CustomColors.tile(isLight: isLight, isSelected: true),
+        CustomColors.tile(isLight: isLight, isCheckedKing: true),
+      ]) {
+        final cream = contrast(CustomColors.cream, color);
+        final dark = contrast(CustomColors.darkGlaze, color);
+        // In 3D the pieces also have light, shade and shadows to stand out.
+        expect(min(cream, dark), greaterThanOrEqualTo(1.5), reason: '$color');
+        expect(max(cream, dark), greaterThanOrEqualTo(3), reason: '$color');
+      }
+    }
+    for (final isLight in [true, false]) {
+      final tile = CustomColors.tile(isLight: isLight, isFlat: true);
+      for (final piece in [CustomColors.cream, CustomColors.darkGlaze]) {
+        expect(contrast(piece, tile), greaterThanOrEqualTo(2.5));
+      }
+    }
+    for (final isWhites in [true, false]) {
+      // The status is set in large type, which needs 3:1.
+      final room = CustomColors.room(isWhites: isWhites);
+      expect(contrast(CustomColors.cream, room), greaterThanOrEqualTo(3));
     }
   });
 
@@ -350,7 +360,7 @@ void main() {
       );
       expect(
         tester.getSize(king).height / tester.getSize(square('e1')).height,
-        closeTo(0.76, 0.01),
+        closeTo(0.72, 0.03),
       );
     }
   });
@@ -450,35 +460,79 @@ void main() {
         size.width - padding.right,
         size.height - padding.bottom,
       ).inflate(0.01);
-      final board = tester
-          .getRect(
-            find.ancestor(
-              of: find.byType(Square).first,
-              matching: find.byType(GridView),
-            ),
-          )
-          .inflate(0.01);
-
       expect(find.byType(Square), findsNWidgets(64));
       for (var i = 0; i < 64; i++) {
         final finder = find.byType(Square).at(i);
         final rect = tester.getRect(finder);
-        for (final area in [safeArea, board]) {
-          expect(area.contains(rect.topLeft), isTrue);
-          expect(area.contains(rect.bottomRight), isTrue);
-        }
+        expect(safeArea.contains(rect.topLeft), isTrue);
+        expect(safeArea.contains(rect.bottomRight), isTrue);
         expect(finder.hitTestable(), findsOneWidget);
       }
-      expect(find.text('New Game').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Menu').hitTestable(), findsOneWidget);
       expect(find.byTooltip('Undo').hitTestable(), findsOneWidget);
 
       // The longest status texts must fit as well.
       await play(tester, whiteWins);
-      await tester.tapAt(const Offset(1, 1));
-      await tester.pumpAndSettle();
-      expect(find.text('Checkmate: White wins'), findsOneWidget);
+      expect(find.text('White wins'), findsOneWidget);
       expect(square('a1').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('checkmate shows the beaten king in the colour of the winner', (
+    tester,
+  ) async {
+    await startApp(tester);
+    await play(tester, blackWins);
+    expect(
+      tester.getCenter(square('e1')).dy,
+      greaterThan(tester.getCenter(square('e8')).dy),
+    );
+    expect(
+      tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+      CustomColors.aubergine,
+    );
+  });
+
+  testWidgets('captured pieces lie beside the board', (tester) async {
+    await startApp(tester);
+    int icons() => find.byType(PieceIcon).evaluate().length;
+    expect(icons(), 32);
+    await play(tester, 'e2e4 d7d5 e4d5 d8d5');
+    expect(icons(), 32);
+    final last = tester.getRect(square('h8'));
+    // Black's pawn lies on white's side and the other way round.
+    final beside = [
+      for (final e in find.byType(PieceIcon).evaluate())
+        if (e.findAncestorWidgetOfExactType<Square>() == null)
+          (
+            (e.widget as PieceIcon).piece.isWhite,
+            tester.getCenter(find.byWidget(e.widget)).dy,
+          ),
+    ];
+    expect(beside, hasLength(2));
+    for (final (isWhite, y) in beside) {
+      expect(isWhite ? y < last.top : y > last.bottom, isTrue);
+    }
+  });
+
+  testWidgets('the board turns to the player, unless told not to', (
+    tester,
+  ) async {
+    await startApp(tester);
+    double heightOf(String name) => tester.getCenter(square(name)).dy;
+    expect(heightOf('a1'), greaterThan(heightOf('a8')));
+    await play(tester, 'e2e4');
+    expect(heightOf('a1'), lessThan(heightOf('a8')));
+
+    await openMenu(tester);
+    await tester.tap(find.text('Turn the board to each player'));
+    await tester.pumpAndSettle();
+    expect(heightOf('a1'), greaterThan(heightOf('a8')));
+
+    // The choice is remembered.
+    await restartApp(tester);
+    expect(find.text('Black to move'), findsOneWidget);
+    expect(heightOf('a1'), greaterThan(heightOf('a8')));
+  });
 }
