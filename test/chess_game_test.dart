@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:chess/game/chess_game.dart';
 import 'package:chess/game/piece.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -368,6 +370,105 @@ void main() {
       expect(game.pieceAt(sq('e2')), isNotNull);
       expect(game.isWhiteTurn, isTrue);
       expect(game.capturedPieces(white: false), isEmpty);
+    });
+  });
+
+  group('undo and saved moves', () {
+    /// Everything that can be seen of a game.
+    String describe(ChessGame game) => [
+      for (var index = 0; index < 64; index++)
+        () {
+          final square = (row: index ~/ 8, column: index % 8);
+          final piece = game.pieceAt(square);
+          return '${piece?.isWhite} ${piece?.type} '
+              '${game.legalMovesFrom(square).map(name)}';
+        }(),
+      for (final white in [true, false])
+        game.capturedPieces(white: white).map((piece) => piece.type),
+      game.isWhiteTurn,
+      game.isCheck,
+      game.status,
+      game.moves.map((move) => move.notation),
+    ].join('\n');
+
+    test('every move of random games can be taken back and saved', () {
+      final random = Random(1);
+      final endings = <GameStatus>{};
+      for (var i = 0; i < 25; i++) {
+        var game = ChessGame();
+        while (!game.isOver && game.moves.length < 150) {
+          final moves = [
+            for (var index = 0; index < 64; index++)
+              for (final to in game.legalMovesFrom((
+                row: index ~/ 8,
+                column: index % 8,
+              )))
+                (from: (row: index ~/ 8, column: index % 8), to: to),
+          ];
+          final move = moves[random.nextInt(moves.length)];
+          final before = describe(game);
+          game.move(
+            move.from,
+            move.to,
+            promoteTo: game.isPromotion(move.from, move.to)
+                ? ChessGame.promotionChoices[random.nextInt(4)]
+                : null,
+          );
+          final after = describe(game);
+          expect(describe(game.beforeLastMove()), before);
+          expect(describe(game), after, reason: 'undo changed the original');
+        }
+        endings.add(game.status);
+        final saved = [for (final move in game.moves) move.notation];
+        expect(describe(ChessGame.fromMoves(saved)), describe(game));
+      }
+      expect(endings, contains(GameStatus.checkmate));
+    });
+
+    test('undo remembers how often positions have occurred', () {
+      var game = ChessGame();
+      play(game, 'g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8');
+      expect(game.status, GameStatus.threefoldRepetition);
+      game = game.beforeLastMove();
+      expect(game.status, GameStatus.playing);
+      play(game, 'f6g8');
+      expect(game.status, GameStatus.threefoldRepetition);
+    });
+
+    test('undo works from a custom position', () {
+      final game = ChessGame.fromFen('4k3/P7/8/8/8/8/8/4K3 w - - 0 1');
+      game.move(sq('a7'), sq('a8'), promoteTo: ChessPieceType.rook);
+      expect(game.lastMove!.notation, 'a7a8r');
+      final before = game.beforeLastMove();
+      expect(before.pieceAt(sq('a7'))!.type, ChessPieceType.pawn);
+      expect(before.beforeLastMove, throwsStateError);
+    });
+
+    test('fromMoves rejects moves that cannot be played', () {
+      for (final moves in [
+        ['e2e5'],
+        ['e2e4', 'e2e4'],
+        ['e9e4'],
+        ['e2e4q5'],
+        [''],
+        [
+          'a2a4',
+          'b7b5',
+          'a4b5',
+          'a7a6',
+          'b5a6',
+          'c8b7',
+          'a6b7',
+          'h7h6',
+          'b7a8',
+        ],
+      ]) {
+        expect(
+          () => ChessGame.fromMoves(moves),
+          throwsFormatException,
+          reason: '$moves',
+        );
+      }
     });
   });
 

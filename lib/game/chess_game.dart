@@ -8,6 +8,20 @@ extension BoardSquareName on BoardSquare {
   String get name => '${'abcdefgh'[column]}${8 - row}';
 }
 
+/// A move from one square to another. Castling is the king's move; [promoteTo]
+/// is set only when a pawn reaches the last row.
+typedef ChessMove = ({
+  BoardSquare from,
+  BoardSquare to,
+  ChessPieceType? promoteTo,
+});
+
+extension ChessMoveNotation on ChessMove {
+  /// The move as its two squares and any promotion, e.g. "e2e4" or "b7a8q".
+  String get notation =>
+      '${from.name}${to.name}${ChessGame._letterOf(promoteTo)}';
+}
+
 enum GameStatus {
   playing,
   checkmate,
@@ -63,10 +77,13 @@ class ChessGame {
     'k': ChessPieceType.king,
   };
 
+  /// The position the game started from.
+  final String _startFen;
+  final List<ChessMove> _moves;
+
   final List<List<ChessPiece?>> _board;
   final List<ChessPiece> _captured;
   bool _whiteTurn;
-  bool _hasStarted;
 
   /// The corners whose rook may still castle: neither it nor its king has
   /// moved.
@@ -90,13 +107,26 @@ class ChessGame {
 
   /// Reads a FEN string. The fields after the side to move may be left out,
   /// meaning no castling, no en passant and no quiet turns.
-  ChessGame.fromFen(String fen) : this._fromFields(fen.split(' '));
+  ChessGame.fromFen(String fen) : this._fromFields(fen, fen.split(' '));
 
-  ChessGame._fromFields(List<String> fields)
-    : _board = _parsePlacement(fields[0]),
+  /// Plays [moves], written as [ChessMoveNotation.notation], from the standard
+  /// starting position. Throws a [FormatException] if one cannot be played.
+  factory ChessGame.fromMoves(Iterable<String> moves) {
+    final game = ChessGame();
+    for (final notation in moves) {
+      final move = _parseMove(notation);
+      if (!game.move(move.from, move.to, promoteTo: move.promoteTo)) {
+        throw FormatException('Not a legal move', notation);
+      }
+    }
+    return game;
+  }
+
+  ChessGame._fromFields(this._startFen, List<String> fields)
+    : _moves = [],
+      _board = _parsePlacement(fields[0]),
       _captured = [],
       _whiteTurn = _parseWhiteTurn(_field(fields, 1)),
-      _hasStarted = false,
       _castlingRooks = _parseCastling(_field(fields, 2)),
       _enPassantTarget = _parseSquare(_field(fields, 3)),
       _quietTurns = int.parse(_field(fields, 4, orElse: '0')),
@@ -109,12 +139,13 @@ class ChessGame {
 
   /// An independent copy of [other].
   ChessGame.copy(ChessGame other)
-    : _board = [
+    : _startFen = other._startFen,
+      _moves = [...other._moves],
+      _board = [
         for (final row in other._board) [...row],
       ],
       _captured = [...other._captured],
       _whiteTurn = other._whiteTurn,
-      _hasStarted = other._hasStarted,
       _castlingRooks = {...other._castlingRooks},
       _enPassantTarget = other._enPassantTarget,
       _quietTurns = other._quietTurns,
@@ -125,7 +156,25 @@ class ChessGame {
   bool get isWhiteTurn => _whiteTurn;
 
   /// Whether any move has been played.
-  bool get hasStarted => _hasStarted;
+  bool get hasStarted => _moves.isNotEmpty;
+
+  /// Every move played, oldest first.
+  List<ChessMove> get moves => List.unmodifiable(_moves);
+
+  ChessMove? get lastMove => _moves.lastOrNull;
+
+  /// The game as it was before its last move, as a new object. Throws a
+  /// [StateError] if no move has been played.
+  ChessGame beforeLastMove() {
+    if (_moves.isEmpty) throw StateError('No move has been played');
+    // Replaying restores everything a position depends on, such as castling
+    // rights and how often each position has occurred.
+    final game = ChessGame.fromFen(_startFen);
+    for (final move in _moves.take(_moves.length - 1)) {
+      game.move(move.from, move.to, promoteTo: move.promoteTo);
+    }
+    return game;
+  }
 
   /// Whether the side to move is in check (also true at checkmate).
   bool get isCheck => _isCheck;
@@ -185,7 +234,7 @@ class ChessGame {
         ? (row: (from.row + to.row) ~/ 2, column: from.column)
         : null;
     _whiteTurn = !_whiteTurn;
-    _hasStarted = true;
+    _moves.add((from: from, to: to, promoteTo: promotes ? promoteTo : null));
 
     if (isPawn || captured != null) {
       _quietTurns = 0;
@@ -496,6 +545,22 @@ class ChessGame {
         _castlingRookSquares[letter] ??
             (throw FormatException('Unknown castling right', field)),
   };
+
+  static String _letterOf(ChessPieceType? type) => _pieceLetters.entries
+      .where((entry) => entry.value == type)
+      .map((entry) => entry.key)
+      .join();
+
+  static ChessMove _parseMove(String notation) {
+    if (!RegExp(r'^([a-h][1-8]){2}[nbrq]?$').hasMatch(notation)) {
+      throw FormatException('Not a move', notation);
+    }
+    return (
+      from: _parseSquare(notation.substring(0, 2))!,
+      to: _parseSquare(notation.substring(2, 4))!,
+      promoteTo: _pieceLetters[notation.substring(4)],
+    );
+  }
 
   static BoardSquare? _parseSquare(String field) {
     if (field == '-') return null;

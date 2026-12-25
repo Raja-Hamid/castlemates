@@ -3,10 +3,14 @@ import 'dart:math';
 import 'package:chess/constants/colors.dart';
 import 'package:chess/game/piece.dart';
 import 'package:chess/main.dart';
+import 'package:chess/storage/saved_game.dart';
 import 'package:chess/ui/widgets/square.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 /// Finds a square by its algebraic name, e.g. "e4".
 Finder square(String name) {
@@ -41,14 +45,123 @@ Future<void> startApp(
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearAllTestValues);
-  await tester.pumpWidget(const MyApp());
+  await tester.pumpWidget(MyApp(game: await SavedGame().load()));
   await tester.pumpAndSettle();
 }
+
+/// Closes the app and opens it again, as [main] does.
+Future<void> restartApp(WidgetTester tester) async {
+  await tester.pumpWidget(const SizedBox());
+  await tester.pumpWidget(MyApp(game: await SavedGame().load()));
+  await tester.pumpAndSettle();
+}
+
+Future<void> undo(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Undo'));
+  await tester.pumpAndSettle();
+}
+
+List<String> lastMoveSquares(WidgetTester tester) => [
+  for (final s in tester.widgetList<Square>(find.byType(Square)))
+    if (s.isLastMove) s.name,
+];
 
 const whiteWins = 'e2e4 e7e5 f1c4 b8c6 d1h5 g8f6 h5f7';
 const blackWins = 'f2f3 e7e5 g2g4 d8h4';
 
 void main() {
+  setUp(
+    () => SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty(),
+  );
+
+  testWidgets('undo takes back one move at a time', (tester) async {
+    await startApp(tester);
+    await undo(tester);
+    expect(find.text('White to move'), findsOneWidget);
+
+    await play(tester, 'e2e4 d7d5 e4d5');
+    await tester.tap(square('d8'));
+    await tester.pump();
+    await undo(tester);
+    expect(squareWidget(tester, 'e4').piece!.isWhite, isTrue);
+    expect(squareWidget(tester, 'd5').piece!.isWhite, isFalse);
+    expect(squareWidget(tester, 'd8').isSelected, isFalse);
+    expect(find.text('White to move'), findsOneWidget);
+
+    await undo(tester);
+    await undo(tester);
+    expect(squareWidget(tester, 'e2').piece, isNotNull);
+    expect(lastMoveSquares(tester), isEmpty);
+    final button = tester.widget<IconButton>(
+      find.widgetWithIcon(IconButton, Icons.undo),
+    );
+    expect(button.onPressed, isNull);
+  });
+
+  testWidgets('checkmate can be undone and played on', (tester) async {
+    await startApp(tester);
+    await play(tester, whiteWins);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    await undo(tester);
+    expect(find.text('White to move'), findsOneWidget);
+    await play(tester, 'h5e5');
+    expect(find.text('Black to move (check)'), findsOneWidget);
+  });
+
+  testWidgets('the squares of the last move are highlighted', (tester) async {
+    await startApp(tester);
+    expect(lastMoveSquares(tester), isEmpty);
+    await play(tester, 'e2e4');
+    expect(lastMoveSquares(tester), ['e4', 'e2']);
+    await play(tester, 'd7d5');
+    expect(lastMoveSquares(tester), ['d7', 'd5']);
+    await undo(tester);
+    expect(lastMoveSquares(tester), ['e4', 'e2']);
+  });
+
+  testWidgets('the game continues after the app is closed', (tester) async {
+    await startApp(tester);
+    await play(tester, 'e2e4 d7d5 e4d5');
+    await restartApp(tester);
+    expect(find.text('Black to move'), findsOneWidget);
+    expect(squareWidget(tester, 'd5').piece!.isWhite, isTrue);
+    expect(lastMoveSquares(tester), ['d5', 'e4']);
+
+    await undo(tester);
+    await restartApp(tester);
+    expect(squareWidget(tester, 'd5').piece!.isWhite, isFalse);
+    expect(find.text('White to move'), findsOneWidget);
+  });
+
+  testWidgets('a new game replaces the saved one', (tester) async {
+    await startApp(tester);
+    await play(tester, whiteWins);
+    await restartApp(tester);
+    expect(find.text('Checkmate: White wins'), findsOneWidget);
+    await tester.tap(find.text('New Game'));
+    await tester.pumpAndSettle();
+    await restartApp(tester);
+    expect(find.text('White to move'), findsOneWidget);
+    expect(squareWidget(tester, 'd1').piece, isNotNull);
+  });
+
+  testWidgets('a damaged save or missing storage starts a new game', (
+    tester,
+  ) async {
+    await SharedPreferencesAsync().setStringList('moves', ['e2e4', 'e2e4']);
+    await startApp(tester);
+    expect(find.text('White to move'), findsOneWidget);
+    expect(squareWidget(tester, 'e2').piece, isNotNull);
+
+    SharedPreferencesAsyncPlatform.instance = null;
+    await restartApp(tester);
+    await play(tester, 'e2e4');
+    expect(find.text('Black to move'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('launches into a playable game', (tester) async {
     await startApp(tester);
     expect(find.byType(Square), findsNWidgets(64));
@@ -200,6 +313,8 @@ void main() {
       CustomColors.lightSquare,
       CustomColors.darkSquare,
       CustomColors.selectedSquare,
+      CustomColors.lastMoveLight,
+      CustomColors.lastMoveDark,
       CustomColors.checkedKing,
     ]) {
       expect(contrast(Colors.white, color), greaterThanOrEqualTo(3));
@@ -272,7 +387,8 @@ void main() {
     for (final (name, label) in [
       ('e4', 'e4, white pawn'),
       ('e5', 'e5, empty, can move here'),
-      ('d5', 'd5, black pawn, can be captured'),
+      ('d5', 'd5, black pawn, last moved, can be captured'),
+      ('d7', 'd7, empty, last move from here'),
       ('e8', 'e8, black king'),
     ]) {
       expect(
@@ -354,6 +470,7 @@ void main() {
         expect(finder.hitTestable(), findsOneWidget);
       }
       expect(find.text('New Game').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Undo').hitTestable(), findsOneWidget);
 
       // The longest status texts must fit as well.
       await play(tester, whiteWins);

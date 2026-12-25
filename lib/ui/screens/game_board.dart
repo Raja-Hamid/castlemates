@@ -4,20 +4,25 @@ import 'package:chess/constants/colors.dart';
 import 'package:chess/game/chess_game.dart';
 import 'package:chess/game/piece.dart';
 import 'package:chess/methods/methods.dart';
+import 'package:chess/storage/saved_game.dart';
 import 'package:chess/ui/widgets/capture_tray.dart';
 import 'package:chess/ui/widgets/promotion_dialog.dart';
 import 'package:chess/ui/widgets/square.dart';
 import 'package:material_ui/material_ui.dart';
 
 class GameBoard extends StatefulWidget {
-  const GameBoard({super.key});
+  /// The game to continue, or null for a new one.
+  final ChessGame? initialGame;
+
+  const GameBoard({super.key, this.initialGame});
 
   @override
   State<GameBoard> createState() => _GameBoardState();
 }
 
 class _GameBoardState extends State<GameBoard> {
-  ChessGame game = ChessGame();
+  final _savedGame = SavedGame();
+  late ChessGame game = widget.initialGame ?? ChessGame();
   BoardSquare? selectedSquare;
   List<BoardSquare> validMoves = [];
 
@@ -49,6 +54,7 @@ class _GameBoardState extends State<GameBoard> {
       game.move(from, square, promoteTo: promoteTo);
       _clearSelection();
     });
+    _savedGame.save(game);
     if (game.isOver) _showGameOverDialog();
   }
 
@@ -57,11 +63,16 @@ class _GameBoardState extends State<GameBoard> {
     validMoves = [];
   }
 
-  void resetGame() {
+  void resetGame() => _replaceGame(ChessGame());
+
+  void _undoPressed() => _replaceGame(game.beforeLastMove());
+
+  void _replaceGame(ChessGame newGame) {
     setState(() {
-      game = ChessGame();
+      game = newGame;
       _clearSelection();
     });
+    _savedGame.save(game);
   }
 
   // THE SIDE TO MOVE IS THE ONE THAT WAS MATED
@@ -173,7 +184,7 @@ class _GameBoardState extends State<GameBoard> {
             children: [
               Expanded(child: _buildStatus(Alignment.centerLeft)),
               const SizedBox(width: 8),
-              _buildNewGameButton(),
+              _buildButtons(),
             ],
           ),
         ),
@@ -235,7 +246,7 @@ class _GameBoardState extends State<GameBoard> {
                 ),
                 _buildStatus(Alignment.center),
                 const SizedBox(height: 8),
-                _buildNewGameButton(),
+                _buildButtons(),
                 Expanded(
                   child: CaptureTray(pieces: game.capturedPieces(white: false)),
                 ),
@@ -267,18 +278,39 @@ class _GameBoardState extends State<GameBoard> {
     );
   }
 
-  Widget _buildNewGameButton() {
-    return OutlinedButton(
-      onPressed: _newGamePressed,
-      style: OutlinedButton.styleFrom(
-        foregroundColor: Colors.white,
-        side: const BorderSide(color: Colors.white),
+  // LARGER TEXT HERE WOULD LEAVE NO ROOM FOR THE STATUS ON SMALL SCREENS
+  Widget _buildButtons() {
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      // ONE BELOW THE OTHER IF THE SIDE PANEL IS TOO NARROW
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 4,
+        children: [
+          IconButton(
+            onPressed: game.hasStarted ? _undoPressed : null,
+            tooltip: "Undo",
+            color: Colors.white,
+            disabledColor: Colors.white38,
+            icon: const Icon(Icons.undo),
+          ),
+          OutlinedButton(
+            onPressed: _newGamePressed,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.white,
+              side: const BorderSide(color: Colors.white),
+            ),
+            child: const Text("New Game"),
+          ),
+        ],
       ),
-      child: const Text("New Game"),
     );
   }
 
   Widget _buildBoard(double size) {
+    final lastMove = game.lastMove;
+
     return SizedBox.square(
       dimension: size,
       child: GridView.builder(
@@ -299,6 +331,7 @@ class _GameBoardState extends State<GameBoard> {
             piece: piece,
             isSelected: square == selectedSquare,
             isValidMove: validMoves.contains(square),
+            isLastMove: square == lastMove?.from || square == lastMove?.to,
             isCheckedKing:
                 game.isCheck &&
                 piece?.type == ChessPieceType.king &&

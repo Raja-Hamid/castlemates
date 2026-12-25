@@ -10,6 +10,9 @@ class Square extends StatelessWidget {
   final ChessPiece? piece;
   final bool isSelected;
   final bool isValidMove;
+
+  /// Whether the last move started or ended here.
+  final bool isLastMove;
   final bool isCheckedKing;
   final VoidCallback onTap;
 
@@ -20,6 +23,7 @@ class Square extends StatelessWidget {
     required this.piece,
     required this.isSelected,
     required this.isValidMove,
+    required this.isLastMove,
     required this.isCheckedKing,
     required this.onTap,
   });
@@ -32,6 +36,7 @@ class Square extends StatelessWidget {
           ? 'empty'
           : '${piece.isWhite ? 'white' : 'black'} ${piece.type.name}',
       if (isCheckedKing) 'in check',
+      if (isLastMove) piece == null ? 'last move from here' : 'last moved',
       if (isValidMove) piece == null ? 'can move here' : 'can be captured',
     ].join(', ');
   }
@@ -39,6 +44,9 @@ class Square extends StatelessWidget {
   Color get _color {
     if (isCheckedKing) return CustomColors.checkedKing;
     if (isSelected) return CustomColors.selectedSquare;
+    if (isLastMove) {
+      return isWhite ? CustomColors.lastMoveLight : CustomColors.lastMoveDark;
+    }
     return isWhite ? CustomColors.lightSquare : CustomColors.darkSquare;
   }
 

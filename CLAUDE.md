@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-A local two-player (pass-and-play) chess app in Flutter. There is no AI opponent, networking or persistence.
+A local two-player (pass-and-play) chess app in Flutter. There is no AI opponent or networking. The current game is saved on the device.
 
 The app is called Castlemates to users and `tech.zephyro.chess` to the stores; the Dart package is still `chess`.
 
@@ -39,7 +39,9 @@ Recent Flutter SDKs (seen with 3.47) rewrite `pubspec.lock` on `pub get` and `an
 
 **Move generation has two layers.** `_candidateMoves` gives per-piece movement, ignoring check. `_legalMovesFrom` drops moves that leave the mover's own king attacked, using `_keepsKingSafe`, which plays the move on the real board and takes it back. The public `legalMovesFrom` also returns nothing once the game is over.
 
-**Special moves.** Castling is a two-column king move; `_castlingRooks` holds the corners whose rook may still castle. En passant captures a square other than the destination, so always use `_captureSquare`. New state must also be added to `ChessGame.copy`, and to `_positionKey` if it changes which moves are available.
+**Special moves.** Castling is a two-column king move; `_castlingRooks` holds the corners whose rook may still castle. En passant captures a square other than the destination, so always use `_captureSquare`. **Undo and saving replay the move list.** `beforeLastMove` returns a new game replayed from the start, and `SavedGame` (`lib/storage/`) stores only the moves, so nothing else needs saving. `SavedGame` is an instance, not static, because its queue of writes would otherwise leak between widget tests.
+
+New state must also be added to `ChessGame.copy`, and to `_positionKey` if it changes which moves are available.
 
 **Draws are automatic.** Threefold repetition and the 50-move rule end the game at once, where tournament rules would need a player to claim them.
 
