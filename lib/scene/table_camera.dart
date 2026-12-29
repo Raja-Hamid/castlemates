@@ -15,6 +15,10 @@ class TableCamera {
   /// How steeply a player looks down at the board.
   static const chair = 1.08;
 
+  /// How it looks across the board from the main menu: low, with the sky
+  /// above the hills.
+  static const menu = 0.115;
+
   static const _fieldOfView = 26 * pi / 180;
 
   /// 0 is white's chair and 1 is black's.
@@ -34,7 +38,7 @@ class TableCamera {
 
   Size2D get _view => Size2D(size.width, size.height);
 
-  Camera get camera {
+  PerspectiveCamera get camera {
     final yaw = turn * pi;
     final away = vm.Vector3(
       sin(yaw) * cos(pitch),

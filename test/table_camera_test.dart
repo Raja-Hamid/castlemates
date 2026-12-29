@@ -1,4 +1,5 @@
 import 'package:chess/game/chess_game.dart';
+import 'package:chess/scene/landscape.dart';
 import 'package:chess/scene/table_camera.dart';
 import 'package:chess/scene/table_scene.dart';
 import 'package:flutter/painting.dart';
@@ -70,4 +71,40 @@ void main() {
     expect(tapped(head), king);
     expect(tapped(head, const [behind]), behind);
   });
+
+  test('the ground is level around the board', () {
+    for (var x = -4.5; x <= 4.5; x += 0.5) {
+      for (var z = -5.7; z <= 5.7; z += 0.5) {
+        expect(groundAt(x, z), closeTo(-0.62, 0.001));
+      }
+    }
+  });
+
+  for (final (size, insets) in [
+    (const Size(320, 568), const EdgeInsets.fromLTRB(22, 250, 22, 114)),
+    (const Size(402, 874), const EdgeInsets.fromLTRB(22, 385, 22, 209)),
+    (const Size(874, 402), const EdgeInsets.fromLTRB(86, 161, 401, 29)),
+    (const Size(1440, 900), const EdgeInsets.fromLTRB(24, 360, 364, 8)),
+  ]) {
+    test('$size: no hill hides the board from the main menu', () {
+      final camera = TableCamera(
+        pitch: TableCamera.menu,
+        size: size,
+        insets: insets,
+      );
+      for (final turn in [-0.08, 0.03]) {
+        camera.turn = turn;
+        for (final x in [-4.2, 0.0, 4.2]) {
+          for (final z in [-4.2, 4.2]) {
+            final corner = vm.Vector3(x, 0, z);
+            final eye = camera.rayThrough(camera.project(corner)!).origin;
+            for (var t = 0.0; t < 0.99; t += 0.01) {
+              final point = eye + (corner - eye) * t;
+              expect(point.y, greaterThan(groundAt(point.x, point.z)));
+            }
+          }
+        }
+      }
+    });
+  }
 }

@@ -5,8 +5,10 @@ import 'dart:ui';
 import 'package:chess/constants/colors.dart';
 import 'package:chess/game/chess_game.dart';
 import 'package:chess/game/piece.dart';
+import 'package:chess/scene/landscape.dart';
 import 'package:chess/scene/shapes.dart';
 import 'package:chess/scene/table_camera.dart';
+import 'package:chess/sound/table_sounds.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
@@ -40,27 +42,29 @@ class TableScene {
   final Map<ChessPieceType, Geometry> _shapes;
   final _white = _glaze(CustomColors.cream);
   final _black = _glaze(CustomColors.darkGlaze);
-  final _floor = PhysicallyBasedMaterial()
-    ..metallicFactor = 0
-    ..roughnessFactor = 0.9;
+  late final _landscape = Landscape(scene, _shapes[ChessPieceType.rook]!);
   late final InstancedMesh _tiles;
   final _pieces = <_Piece>[];
   final _markers = <BoardSquare, Node>{};
   late final Geometry _dot, _ring;
   final _marker = _glaze(CustomColors.cream);
 
-  Color _room = CustomColors.persimmon;
-  Color _roomFrom = CustomColors.persimmon, _roomTo = CustomColors.persimmon;
-  double _roomTime = 1;
+  /// Seconds since the markers were laid out, and where from.
+  double _markerTime = 1;
+  BoardSquare? _markersFrom;
+
+  /// The time around the board, from day, 0, to night, 1, and how far it has
+  /// come on its way there.
+  double _night = 0, _nightFrom = 0, _nightTo = 0;
+  double _nightTime = 1;
+
+  /// Called at the moment something is heard.
+  void Function(TableSound sound)? onSound;
 
   /// False draws every change at once, for people who asked for less motion.
   bool animate = true;
 
   TableScene._(this._shapes, EnvironmentMap studio) {
-    scene.add(
-      Node(mesh: Mesh(PlaneGeometry(width: 160, depth: 160), _floor))
-        ..position = vm.Vector3(0, -0.62, 0),
-    );
     scene.add(
       Node(
         mesh: Mesh(
@@ -114,7 +118,7 @@ class TableScene {
       ..enabled = true
       ..radius = 0.45
       ..intensity = 1.1;
-    _paintRoom(_room);
+    _paint(_night);
   }
 
   static Future<TableScene> load() async {
@@ -156,16 +160,32 @@ class TableScene {
   static Color _tileColor(int i) =>
       CustomColors.tile(isLight: (i ~/ 8 + i % 8).isEven);
 
-  void _paintRoom(Color color) {
-    _room = color;
-    // A little deeper, as the light on the table brightens it.
-    _floor.setBaseColor(
-      Color.lerp(color, const Color(0xFF000000), 0.1)!.toRgba(),
-    );
+  void _paint(double night) {
+    _night = night;
+    _landscape.paint(night);
+    // Moonlight is cooler, but still bright enough to play by.
+    scene.directionalLight!
+      ..color = vm.Vector3(
+        1 - 0.08 * night,
+        0.94 - 0.06 * night,
+        0.86 + 0.14 * night,
+      )
+      ..intensity = 2.7 - 0.3 * night;
   }
 
+  /// How far the camera has come from the main menu, 0, to a chair, 1.
+  set risen(double value) => _landscape.risen = value;
+
+  /// Shadows are drawn this far and a little further. They would be coarser if
+  /// they always reached as far as the main menu needs.
+  set cameraDistance(double value) =>
+      scene.directionalLight!.shadowMaxDistance = value * 1.1 + 15;
+
+  /// See [Landscape.aimSky].
+  void aimSky(vm.Ray ray) => _landscape.aimSky(ray);
+
   /// Whether something is still moving, and more frames are needed.
-  bool get isMoving => _roomTime < 1 || piecesMoving;
+  bool get isMoving => _nightTime < 1 || _markerTime < 1 || piecesMoving;
 
   bool get piecesMoving => _pieces.any((piece) => piece.isMoving);
 
@@ -230,6 +250,9 @@ class TableScene {
           _Place.beside(piece.type, white, i),
     ];
     final jump = immediately || !animate;
+    for (final piece in _pieces) {
+      piece.calmDown();
+    }
 
     // Pieces that are already where they should be stay there. The others go
     // to the nearest free place for a piece of their kind.
@@ -241,6 +264,7 @@ class TableScene {
       );
       i < 0 ? open.add(place) : free.removeAt(i);
     }
+    final isCapture = open.any((place) => !place.onBoard);
     final missing = <_Place>[];
     for (final place in open) {
       final fitting = free.where((p) => p.fits(place)).toList()
@@ -274,15 +298,24 @@ class TableScene {
       _pieces.remove(piece);
     }
 
-    final room = CustomColors.room(isWhites: game.isWhitesMoment);
-    if (room != _roomTo) {
-      _roomFrom = _room;
-      _roomTo = room;
-      _roomTime = 0;
+    final night = game.isWhitesMoment ? 0.0 : 1.0;
+    if (night != _nightTo) {
+      _nightFrom = _night;
+      _nightTo = night;
+      _nightTime = 0;
     }
     if (jump) {
-      _roomTime = 1;
-      _paintRoom(room);
+      _nightTime = 1;
+      _paint(night);
+    }
+
+    for (final piece in _pieces) {
+      if (!open.contains(piece.place)) continue;
+      piece.landing = !piece.place.onBoard
+          ? TableSound.aside
+          : isCapture
+          ? TableSound.capture
+          : TableSound.landing(piece.type);
     }
 
     final loser = game.status == GameStatus.checkmate ? game.isWhiteTurn : null;
@@ -341,14 +374,9 @@ class TableScene {
       _tiles.setInstanceColor(i, color.linear);
     }
 
-    _markers.values.forEach(scene.remove);
-    _markers.clear();
-    for (final square in moves) {
-      final node = Node(
-        mesh: Mesh(game.pieceAt(square) == null ? _dot : _ring, _marker),
-      )..position = squareCentre(square, height: 0.05);
-      _markers[square] = node;
-      scene.add(node);
+    if (selected != _markersFrom || moves.length != _markers.length) {
+      _markersFrom = selected;
+      _layMarkers(game, moves);
     }
 
     for (final piece in _pieces) {
@@ -359,13 +387,68 @@ class TableScene {
     }
   }
 
-  void update(double seconds) {
-    if (_roomTime < 1) {
-      _roomTime = min(1, _roomTime + seconds / 0.9);
-      _paintRoom(Color.lerp(_roomFrom, _roomTo, _smooth(_roomTime))!);
+  void _layMarkers(ChessGame game, List<BoardSquare> moves) {
+    _markers.values.forEach(scene.remove);
+    _markers.clear();
+    for (final square in moves) {
+      final node = Node(
+        mesh: Mesh(game.pieceAt(square) == null ? _dot : _ring, _marker),
+      )..position = squareCentre(square, height: 0.05);
+      _markers[square] = node;
+      scene.add(node);
     }
+    _markerTime = animate && moves.isNotEmpty ? 0 : 1;
+    _growMarkers();
+  }
+
+  /// The markers come up one after the other, away from the piece.
+  void _growMarkers() {
+    final from = _markersFrom;
+    if (from == null) return;
+    for (final MapEntry(key: square, value: node) in _markers.entries) {
+      final distance = squareCentre(square).distanceTo(squareCentre(from));
+      final t = ((_markerTime - 0.03 * distance) / 0.2).clamp(0.0, 1.0);
+      // A little too large, then back.
+      final size = 1 + 2.7 * pow(t - 1, 3) + 1.7 * pow(t - 1, 2);
+      node.scale = vm.Vector3.all(max(0.001, size));
+    }
+  }
+
+  /// The piece shakes its head: it cannot move.
+  void refuse(BoardSquare square) {
+    if (!animate) return;
     for (final piece in _pieces) {
-      piece.update(seconds);
+      if (piece.target.distanceTo(squareCentre(square)) < 0.01) piece.shake();
+    }
+  }
+
+  /// Everyone on the winner's side jumps for joy, those nearest first.
+  void _cheer(_Piece fallen) {
+    for (final piece in _pieces) {
+      if (piece.white == fallen.white || !piece.place.onBoard) continue;
+      piece.hop(after: 0.1 + 0.07 * piece.target.distanceTo(fallen.target));
+    }
+  }
+
+  void update(double seconds) {
+    if (_nightTime < 1) {
+      _nightTime = min(1, _nightTime + seconds / 1.1);
+      _paint(_nightFrom + (_nightTo - _nightFrom) * _smooth(_nightTime));
+    }
+    if (_markerTime < 1) {
+      _markerTime = min(1, _markerTime + seconds);
+      _growMarkers();
+    }
+    // Pieces that land together are heard as one.
+    final sounds = <TableSound>{};
+    for (final piece in _pieces) {
+      final sound = piece.update(seconds);
+      if (sound == null) continue;
+      sounds.add(sound);
+      if (sound == TableSound.topple) _cheer(piece);
+    }
+    for (final sound in sounds) {
+      onSound?.call(sound);
     }
   }
 }
@@ -377,10 +460,12 @@ class _Place {
   final bool white;
   final vm.Vector3 position;
   final double scale;
+  final bool onBoard;
 
   _Place.square(this.type, this.white, BoardSquare square)
     : position = squareCentre(square),
-      scale = 1;
+      scale = 1,
+      onBoard = true;
 
   /// Captured pieces stand smaller, in a row in front of who took them.
   _Place.beside(this.type, this.white, int index)
@@ -389,7 +474,8 @@ class _Place {
         -0.62,
         white ? -5.35 : 5.0,
       ),
-      scale = 0.74;
+      scale = 0.74,
+      onBoard = false;
 }
 
 class _Piece {
@@ -401,15 +487,30 @@ class _Piece {
   double _scaleFrom, _scaleTo;
   double _time = 1, _duration = 1;
   double _lift = 0, _fall = 0;
+
+  /// Seconds into a hop, below zero while it waits its turn.
+  double? _hop;
+  static const _hopTime = 0.42;
+
+  /// What is left of a shake, from 1 to 0.
+  double _shake = 0;
   bool lifted = false, fallen = false;
+
+  /// Where it was last sent, and what is heard when it gets there.
+  _Place place;
+  TableSound? landing;
   vm.Vector3 _fallAxis = vm.Vector3(0, 0, 1);
   double _fallAngle = 0;
 
-  _Piece(_Place place)
+  /// Where it is, apart from being lifted or fallen, which are added to it.
+  vm.Vector3 _base;
+
+  _Piece(this.place)
     : white = place.white,
       type = place.type,
       _from = place.position,
       target = place.position,
+      _base = place.position,
       _scaleFrom = place.scale,
       _scaleTo = place.scale;
 
@@ -417,18 +518,32 @@ class _Piece {
 
   bool get isMoving =>
       _time < 1 ||
+      _hop != null ||
+      _shake > 0 ||
       (_lift - (lifted ? 1 : 0)).abs() > 0.001 ||
-      (_fall - (fallen ? 1 : 0)).abs() > 0.001;
+      (fallen ? _fall < 1 : _fall > 0);
 
   void go(_Place place, {required bool jump}) {
-    _from = node.position;
+    this.place = place;
+    _from = _base;
     _scaleFrom = node.scale.x;
     target = place.position;
     _scaleTo = place.scale;
     _duration = 0.34 + 0.035 * _from.distanceTo(target);
     _time = 0;
     lifted = false;
+    _hop = null;
+    _shake = 0;
     if (jump) finish();
+  }
+
+  void shake() => _shake = 1;
+
+  void hop({required double after}) => _hop = -after;
+
+  /// Leaves out a hop that has not begun.
+  void calmDown() {
+    if (_hop case final hop? when hop <= 0) _hop = null;
   }
 
   void fallTowards((int, int)? step) {
@@ -438,30 +553,52 @@ class _Piece {
   }
 
   void finish() {
+    landing = null;
+    _hop = null;
+    _shake = 0;
     _time = 1;
     _lift = lifted ? 1 : 0;
     _fall = fallen ? 1 : 0;
     _place();
   }
 
-  void update(double seconds) {
-    if (!isMoving) return;
+  /// Moves on, and returns what is heard at this moment, if anything.
+  TableSound? update(double seconds) {
+    if (!isMoving) return null;
+    TableSound? sound;
     _time = min(1, _time + seconds / _duration);
+    if (_hop case final hop?) {
+      _hop = hop + seconds < _hopTime ? hop + seconds : null;
+    }
+    _shake = max(0, _shake - seconds / 0.4);
+    // A little early: the piece is all but down, and sound takes a moment.
+    if (landing != null && (1 - _time) * _duration < 0.03) {
+      sound = landing;
+      landing = null;
+    }
     // Lifting is quick and eases out. A king falls only once all is still.
     _lift += ((lifted ? 1 : 0) - _lift) * (1 - exp(-seconds * 16));
     if (!fallen) {
       _fall = max(0, _fall - seconds * 4);
-    } else if (_time == 1) {
+    } else if (_time == 1 && _fall < 1) {
       _fall = min(1, _fall + seconds * (0.25 + _fall * 3.2));
+      if (_fall == 1) sound = TableSound.topple;
     }
     _place();
+    return sound;
   }
 
   void _place() {
     final t = _smooth(_time);
     final arc = sin(pi * t) * min(1.5, 0.35 + 0.16 * _from.distanceTo(target));
     final at = _from + (target - _from) * t;
-    at.y += (_time < 1 ? arc : 0) + 0.28 * _lift;
+    at.y += _time < 1 ? arc : 0;
+    if (_hop case final hop? when hop > 0) {
+      at.y += 0.42 * sin(pi * hop / _hopTime);
+    }
+    _base = at.clone();
+    at.y += 0.28 * _lift;
+    at.x += 0.09 * _shake * sin(_shake * 6 * pi);
 
     // A fallen king rests on the rim of its base and the side of its crown.
     final angle = _fall * _fallAngle;

@@ -1,10 +1,9 @@
 import 'package:chess/constants/colors.dart';
 import 'package:chess/game/piece.dart';
-import 'package:chess/ui/widgets/piece_icon.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// One square, as screen readers and taps see it. It draws itself only when
-/// [isFlat]; otherwise the 3D scene shows through.
+/// One square, as screen readers and taps see it. It draws itself, but not the
+/// piece on it, when [isFlat]; otherwise the 3D scene shows through.
 class Square extends StatelessWidget {
   /// The algebraic name, e.g. "e4", read out by screen readers.
   final String name;
@@ -79,21 +78,22 @@ class Square extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          if (piece != null)
-            FractionallySizedBox(
-              widthFactor: 0.76,
-              heightFactor: 0.76,
-              child: PieceIcon(piece: piece!),
-            ),
           if (isValidMove)
             FractionallySizedBox(
               widthFactor: piece == null ? 0.3 : 0.94,
               heightFactor: piece == null ? 0.3 : 0.94,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: piece == null ? CustomColors.cream : null,
-                  border: Border.all(color: CustomColors.cream, width: 3),
+              child: TweenAnimationBuilder(
+                tween: Tween(begin: 0.4, end: 1.0),
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutBack,
+                builder: (_, scale, child) =>
+                    Transform.scale(scale: scale, child: child),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: piece == null ? CustomColors.cream : null,
+                    border: Border.all(color: CustomColors.cream, width: 3),
+                  ),
                 ),
               ),
             ),

@@ -83,6 +83,7 @@ class ChessGame {
 
   final List<List<ChessPiece?>> _board;
   final List<ChessPiece> _captured;
+  ChessPieceType? _lastCaptured;
   bool _whiteTurn;
 
   /// The corners whose rook may still castle: neither it nor its king has
@@ -145,6 +146,7 @@ class ChessGame {
         for (final row in other._board) [...row],
       ],
       _captured = [...other._captured],
+      _lastCaptured = other._lastCaptured,
       _whiteTurn = other._whiteTurn,
       _castlingRooks = {...other._castlingRooks},
       _enPassantTarget = other._enPassantTarget,
@@ -162,6 +164,9 @@ class ChessGame {
   List<ChessMove> get moves => List.unmodifiable(_moves);
 
   ChessMove? get lastMove => _moves.lastOrNull;
+
+  /// What the last move captured, if anything.
+  ChessPieceType? get lastCaptured => _lastCaptured;
 
   /// The game as it was before its last move, as a new object. Throws a
   /// [StateError] if no move has been played.
@@ -227,6 +232,7 @@ class ChessGame {
     );
     if (_isCastling(from, to, piece)) _moveCastlingRook(from, to);
     if (captured != null) _captured.add(captured);
+    _lastCaptured = captured?.type;
 
     _castlingRooks.removeWhere(
       (rook) =>

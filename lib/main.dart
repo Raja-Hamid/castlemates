@@ -26,6 +26,16 @@ class MyApp extends StatelessWidget {
       title: "Castlemates",
       debugShowCheckedModeBanner: false,
       theme: _theme,
+      builder: (context, app) {
+        // Apple's Reduce Motion is a setting of its own.
+        final media = MediaQuery.of(context);
+        return MediaQuery(
+          data: media.copyWith(
+            disableAnimations: media.disableAnimations || media.reduceMotion,
+          ),
+          child: app!,
+        );
+      },
       home: GameBoard(initialGame: game, initialSettings: settings),
     );
   }

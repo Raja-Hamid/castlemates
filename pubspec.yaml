@@ -32,6 +32,8 @@ dependencies:
     sdk: flutter
 
   cupertino_icons: ^2.0.0
+  audioplayers: ^6.8.1
+
   # Before 1.0 every minor version may break the scene, so this is exact
   flutter_scene: 0.25.1
   flutter_svg: ^2.6.0
@@ -67,6 +69,7 @@ flutter:
   assets:
     - assets/images/Chess Icons/
     - assets/models/
+    - assets/sounds/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

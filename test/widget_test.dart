@@ -1,11 +1,16 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:chess/constants/colors.dart';
+import 'package:chess/game/chess_game.dart';
 import 'package:chess/game/piece.dart';
 import 'package:chess/main.dart';
 import 'package:chess/storage/saved_game.dart';
 import 'package:chess/storage/settings.dart';
+import 'package:chess/scene/table_scene.dart';
+import 'package:chess/sound/table_sounds.dart';
 import 'package:chess/ui/widgets/board_view.dart';
+import 'package:chess/ui/widgets/main_menu.dart';
 import 'package:chess/ui/widgets/piece_icon.dart';
 import 'package:chess/ui/widgets/square.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,6 +26,18 @@ Finder square(String name) {
   final row = 8 - int.parse(name[1]);
   return find.byType(Square).at(row * 8 + column);
 }
+
+/// The symbol drawn on a square of the flat board.
+PieceIcon? iconOn(WidgetTester tester, String name) => find
+    .byType(PieceIcon)
+    .evaluate()
+    .map((element) => element.widget as PieceIcon)
+    .where(
+      (icon) => tester
+          .getRect(square(name))
+          .contains(tester.getCenter(find.byWidget(icon))),
+    )
+    .firstOrNull;
 
 Square squareWidget(WidgetTester tester, String name) =>
     tester.widget<Square>(square(name));
@@ -41,6 +58,7 @@ Future<void> startApp(
   Size size = const Size(390, 844),
   FakeViewPadding padding = FakeViewPadding.zero,
   double textScale = 1,
+  bool stayInMenu = false,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -48,19 +66,28 @@ Future<void> startApp(
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearAllTestValues);
-  await tester.pumpWidget(
-    MyApp(game: await SavedGame().load(), settings: await Settings.load()),
+  await restartApp(tester, stayInMenu: stayInMenu);
+}
+
+/// From the main menu to the game that is on the board.
+Future<void> enterGame(WidgetTester tester) async {
+  final button = find.descendant(
+    of: find.byType(MainMenu),
+    matching: find.textContaining(RegExp(r'^(Play|Continue|Last game)$')),
   );
+  await tester.ensureVisible(button);
+  await tester.tap(button);
   await tester.pumpAndSettle();
 }
 
 /// Closes the app and opens it again, as [main] does.
-Future<void> restartApp(WidgetTester tester) async {
+Future<void> restartApp(WidgetTester tester, {bool stayInMenu = false}) async {
   await tester.pumpWidget(const SizedBox());
   await tester.pumpWidget(
     MyApp(game: await SavedGame().load(), settings: await Settings.load()),
   );
   await tester.pumpAndSettle();
+  if (!stayInMenu) await enterGame(tester);
 }
 
 Future<void> undo(WidgetTester tester) async {
@@ -81,11 +108,23 @@ List<String> lastMoveSquares(WidgetTester tester) => [
 const whiteWins = 'e2e4 e7e5 f1c4 b8c6 d1h5 g8f6 h5f7';
 const blackWins = 'f2f3 e7e5 g2g4 d8h4';
 
+final heard = <TableSound>[];
+
+class _Listener extends TableSounds {
+  @override
+  Future<void> load() async {}
+
+  @override
+  Future<void> play(TableSound sound) async => heard.add(sound);
+}
+
 void main() {
   setUp(() {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
     // Tests cannot draw in 3D, so they play on the flat board.
+    heard.clear();
+    BoardView.createSounds = _Listener.new;
     BoardView.loadScene = () async => throw UnsupportedError('no GPU');
   });
 
@@ -119,7 +158,7 @@ void main() {
     await undo(tester);
     expect(find.text('White to move'), findsOneWidget);
     await play(tester, 'h5e5');
-    expect(find.text('The king is in check'), findsOneWidget);
+    expect(find.text('Check! White’s queen took a pawn on e5'), findsOneWidget);
   });
 
   testWidgets('the squares of the last move are highlighted', (tester) async {
@@ -188,7 +227,7 @@ void main() {
   testWidgets('status shows check and clears it', (tester) async {
     await startApp(tester);
     await play(tester, 'e2e4 d7d5 f1b5');
-    expect(find.text('The king is in check'), findsOneWidget);
+    expect(find.text('Check! White’s bishop moved to b5'), findsOneWidget);
     await play(tester, 'c7c6');
     expect(find.text('White to move'), findsOneWidget);
   });
@@ -200,7 +239,8 @@ void main() {
       await startApp(tester);
       await play(tester, moves);
       expect(find.text('$winner wins'), findsOneWidget);
-      expect(find.text('Checkmate'), findsOneWidget);
+      final count = (moves.split(' ').length + 1) ~/ 2;
+      expect(find.text('Checkmate in $count moves'), findsOneWidget);
 
       await tester.tap(find.text('Play again'));
       await tester.pumpAndSettle();
@@ -291,7 +331,7 @@ void main() {
   ) async {
     await startApp(tester);
     await play(tester, 'g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8');
-    expect(find.text("It's a draw"), findsOneWidget);
+    expect(find.text("It’s a draw"), findsOneWidget);
     expect(find.text('The same position came up three times'), findsOneWidget);
     await tester.tap(find.text('Play again'));
     await tester.pumpAndSettle();
@@ -355,7 +395,7 @@ void main() {
       await startApp(tester, size: size);
       // The king is drawn at full size, so its picture fills the box.
       final king = find.descendant(
-        of: square('e1'),
+        of: find.byWidget(iconOn(tester, 'e1')!),
         matching: find.byType(SvgPicture),
       );
       expect(
@@ -388,7 +428,10 @@ void main() {
     await expectLater(tester, meetsGuideline(textContrastGuideline));
     expect(
       tester.getSemantics(find.text('White to move')),
-      isSemantics(label: 'White to move', isLiveRegion: true),
+      isSemantics(
+        label: 'White to move. Tap a piece to see where it can go',
+        isLiveRegion: true,
+      ),
     );
 
     await play(tester, 'e2e4 d7d5');
@@ -494,6 +537,228 @@ void main() {
     );
   });
 
+  testWidgets('every change is heard, unless sounds are off', (tester) async {
+    await startApp(tester);
+    expect(heard, isEmpty);
+    await play(tester, 'e2e4 d7d5 e4d5 d8d5 b1c3');
+    expect(heard, [
+      TableSound.landLight,
+      TableSound.landLight,
+      TableSound.capture,
+      TableSound.capture,
+      TableSound.landMedium,
+    ]);
+
+    // Selecting, or changing how the board is seen, makes no sound.
+    heard.clear();
+    await tester.tap(square('d5'));
+    await openMenu(tester);
+    await tester.tap(find.text('Turn the board to each player'));
+    await tester.pumpAndSettle();
+    expect(heard, isEmpty);
+
+    await tester.tap(find.text('Sounds'));
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    await undo(tester);
+    expect(heard, isEmpty);
+
+    // The choice is remembered.
+    await restartApp(tester);
+    await undo(tester);
+    expect(heard, isEmpty);
+  });
+
+  testWidgets('undo is heard as the piece that goes back', (tester) async {
+    await startApp(tester);
+    await play(tester, 'e2e4 e7e5 d1h5');
+    heard.clear();
+    await undo(tester);
+    expect(heard, [TableSound.landHeavy]);
+  });
+
+  testWidgets('a new game is silent if no piece moves', (tester) async {
+    await startApp(tester);
+    await openMenu(tester);
+    await tester.tap(find.text('New game'));
+    await tester.pumpAndSettle();
+    expect(heard, isEmpty);
+  });
+
+  testWidgets('checkmate is heard as the king falling', (tester) async {
+    await startApp(tester);
+    await play(tester, blackWins);
+    expect(heard.last, TableSound.topple);
+    expect(heard.where((sound) => sound == TableSound.topple), hasLength(1));
+  });
+
+  testWidgets('the symbols follow the game, wherever the board has turned', (
+    tester,
+  ) async {
+    void expectSymbols() {
+      for (var i = 0; i < 64; i++) {
+        final name = (row: i ~/ 8, column: i % 8).name;
+        final piece = squareWidget(tester, name).piece;
+        final icon = iconOn(tester, name)?.piece;
+        expect(
+          (icon?.type, icon?.isWhite),
+          (piece?.type, piece?.isWhite),
+          reason: name,
+        );
+      }
+    }
+
+    await startApp(tester);
+    // Capture, castling, en passant and promotion, then all of it undone.
+    const moves =
+        'e2e4 a7a5 e4e5 d7d5 e5d6 g8f6 d6c7 e7e6 g1f3 f8e7 f1e2 e8g8 '
+        'e1g1 a5a4';
+    for (final move in moves.split(' ')) {
+      await play(tester, move);
+      expectSymbols();
+    }
+    await play(tester, 'c7d8');
+    await tester.tap(find.text('Queen'));
+    await tester.pumpAndSettle();
+    expectSymbols();
+    for (var i = 0; i < 15; i++) {
+      await undo(tester);
+      expectSymbols();
+    }
+  });
+
+  testWidgets('a piece slides to its square and the board then turns', (
+    tester,
+  ) async {
+    await startApp(tester);
+    final start = tester.getCenter(square('e2'));
+    final goal = tester.getCenter(square('e4'));
+    await tester.tap(square('e2'));
+    await tester.pump();
+    await tester.tap(square('e4'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 144));
+    final pawns = find
+        .byType(PieceIcon)
+        .evaluate()
+        .map((e) => tester.getCenter(find.byWidget(e.widget)));
+    expect(
+      pawns.where(
+        (p) =>
+            (p.dx - start.dx).abs() < 1 &&
+            p.dy < start.dy - 10 &&
+            p.dy > goal.dy + 10,
+      ),
+      isNotEmpty,
+    );
+    expect(heard, isEmpty);
+    await tester.pumpAndSettle();
+    expect(heard, [TableSound.landLight]);
+    expect(tester.getCenter(square('e4')).dy, isNot(closeTo(goal.dy, 1)));
+  });
+
+  testWidgets('a piece that cannot move says so', (tester) async {
+    await startApp(tester);
+    await tester.tap(square('a1'));
+    await tester.pumpAndSettle();
+    expect(find.text('This rook can’t move right now'), findsOneWidget);
+
+    // A tap elsewhere lets go of the piece.
+    await tester.tap(square('e5'));
+    await tester.pumpAndSettle();
+    expect(squareWidget(tester, 'a1').isSelected, isFalse);
+    expect(find.text('Tap a piece to see where it can go'), findsOneWidget);
+
+    await play(tester, 'e2e4 d7d5 f1b5');
+    await tester.tap(square('a8'));
+    await tester.pumpAndSettle();
+    expect(find.text('This rook can’t stop the check'), findsOneWidget);
+  });
+
+  testWidgets('the board cannot be chosen if there is no 3D', (tester) async {
+    await startApp(tester);
+    await openMenu(tester);
+    expect(find.text('Sounds'), findsOneWidget);
+    expect(find.text('3D board'), findsNothing);
+    expect(find.text('Flat board'), findsNothing);
+  });
+
+  testWidgets('the second tap of a double tap does nothing', (tester) async {
+    Future<void> doubleTap(Offset at) async {
+      await tester.tapAt(at);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tapAt(at);
+      await tester.pumpAndSettle();
+    }
+
+    await startApp(tester);
+    await play(tester, advancePawn);
+    await play(tester, 'b7a8');
+    // The tile lies over the buttons.
+    final knight = tester.getRect(
+      find.ancestor(of: find.text('Knight'), matching: find.byType(InkWell)),
+    );
+    final undoButton = tester.getRect(find.byTooltip('Undo'));
+    expect(knight.overlaps(undoButton), isTrue);
+    await doubleTap(knight.intersect(undoButton).center);
+    expect(squareWidget(tester, 'a8').piece!.type, ChessPieceType.knight);
+
+    await openMenu(tester);
+    await doubleTap(tester.getCenter(find.text('New game')));
+    expect(find.text('Start a new game?'), findsOneWidget);
+  });
+
+  for (final size in [const Size(390, 844), const Size(844, 390)]) {
+    testWidgets('undo right after the end is not taken for a new game, at '
+        '${size.width}x${size.height}', (tester) async {
+      await startApp(tester, size: size);
+      await play(tester, 'f2f3 e7e5 g2g4');
+      final undoButton = tester.getCenter(find.byTooltip('Undo'));
+      await tester.tap(square('d8'));
+      await tester.pump();
+      await tester.tap(square('h4'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tapAt(tester.getCenter(find.text('Play again')));
+      await tester.pump();
+      expect(squareWidget(tester, 'h4').piece, isNotNull);
+      await tester.tapAt(undoButton);
+      await tester.pumpAndSettle();
+      expect(squareWidget(tester, 'd8').piece, isNotNull);
+      expect(squareWidget(tester, 'g4').piece, isNotNull);
+    });
+  }
+
+  testWidgets('the menu tells how much would be lost', (tester) async {
+    await startApp(tester);
+    await play(tester, 'e2e4 e7e5 g1f3');
+    await openMenu(tester);
+    await tester.tap(find.text('New game'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('You’re 2 moves in'), findsOneWidget);
+  });
+
+  for (final size in [const Size(320, 568), const Size(568, 320)]) {
+    testWidgets('the menu can be used at ${size.width}x${size.height}', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      // A scene that is still loading, as one can be chosen here.
+      BoardView.loadScene = () => Completer<TableScene>().future;
+      await startApp(tester, size: size, textScale: 3);
+      await openMenu(tester);
+      for (final choice in ['3D board', 'Flat board', 'Sounds', 'New game']) {
+        await tester.ensureVisible(find.text(choice));
+        await tester.pumpAndSettle();
+        expect(find.text(choice).hitTestable(), findsOneWidget);
+      }
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      expect(tester.takeException(), isNull);
+      semantics.dispose();
+    });
+  }
+
   testWidgets('captured pieces lie beside the board', (tester) async {
     await startApp(tester);
     int icons() => find.byType(PieceIcon).evaluate().length;
@@ -504,7 +769,11 @@ void main() {
     // Black's pawn lies on white's side and the other way round.
     final beside = [
       for (final e in find.byType(PieceIcon).evaluate())
-        if (e.findAncestorWidgetOfExactType<Square>() == null)
+        if (!tester
+            .getRect(square('a8'))
+            .expandToInclude(last)
+            .expandToInclude(tester.getRect(square('a1')))
+            .contains(tester.getCenter(find.byWidget(e.widget))))
           (
             (e.widget as PieceIcon).piece.isWhite,
             tester.getCenter(find.byWidget(e.widget)).dy,
@@ -534,5 +803,196 @@ void main() {
     await restartApp(tester);
     expect(find.text('Black to move'), findsOneWidget);
     expect(heightOf('a1'), greaterThan(heightOf('a8')));
+  });
+
+  group('the main menu', () {
+    testWidgets('starts a first game', (tester) async {
+      await startApp(tester, stayInMenu: true);
+      expect(find.text('Castlemates'), findsOneWidget);
+      expect(find.text('Continue'), findsNothing);
+      expect(find.text('New game'), findsNothing);
+      // The board is there, but out of reach.
+      expect(square('e2').hitTestable(), findsNothing);
+
+      await tester.tap(find.text('Play'));
+      await tester.pumpAndSettle();
+      expect(find.text('Castlemates'), findsNothing);
+      await play(tester, 'e2e4');
+      expect(find.text('Black to move'), findsOneWidget);
+    });
+
+    testWidgets('continues the saved game or replaces it', (tester) async {
+      await startApp(tester);
+      await play(tester, 'e2e4 d7d5 e4d5');
+      await restartApp(tester, stayInMenu: true);
+      expect(find.text('Black to move, 2 moves in'), findsOneWidget);
+
+      Future<void> askForNewGame() async {
+        await tester.tap(find.text('New game'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('You’re 2 moves in'), findsOneWidget);
+      }
+
+      // Closing the question leaves everything as it was.
+      await askForNewGame();
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(find.text('Continue'), findsOneWidget);
+
+      await askForNewGame();
+      await tester.tap(find.text('Keep playing'));
+      await tester.pumpAndSettle();
+      expect(find.text('Black to move'), findsOneWidget);
+      expect(squareWidget(tester, 'd5').piece!.isWhite, isTrue);
+
+      await restartApp(tester, stayInMenu: true);
+      await askForNewGame();
+      heard.clear();
+      await tester.tap(find.text('Start new game'));
+      await tester.pumpAndSettle();
+      expect(find.text('White to move'), findsOneWidget);
+      expect(squareWidget(tester, 'e2').piece, isNotNull);
+      expect(heard, hasLength(1));
+      await restartApp(tester, stayInMenu: true);
+      expect(find.text('Play'), findsOneWidget);
+    });
+
+    testWidgets('shows the last game, or starts another', (tester) async {
+      await startApp(tester);
+      await play(tester, whiteWins);
+      await restartApp(tester, stayInMenu: true);
+      await tester.tap(find.text('Last game'));
+      await tester.pumpAndSettle();
+      expect(find.text('White wins'), findsOneWidget);
+
+      await restartApp(tester, stayInMenu: true);
+      await tester.tap(find.text('New game'));
+      await tester.pumpAndSettle();
+      expect(find.text('White to move'), findsOneWidget);
+      expect(squareWidget(tester, 'd1').piece, isNotNull);
+    });
+
+    testWidgets('can be reached during a game', (tester) async {
+      await startApp(tester);
+      await play(tester, 'e2e4');
+      await tester.tap(square('d7'));
+      await tester.pump();
+      await openMenu(tester);
+      await tester.tap(find.text('Main menu'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Undo'), findsNothing);
+      await enterGame(tester);
+      expect(squareWidget(tester, 'e4').piece, isNotNull);
+      expect(squareWidget(tester, 'd7').isSelected, isFalse);
+
+      // Android's back button does the same, and only then closes the app.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Continue'), findsOneWidget);
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      expect(await navigator.maybePop(), isFalse);
+    });
+
+    testWidgets('has the settings', (tester) async {
+      await startApp(tester, stayInMenu: true);
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+      expect(find.text('Main menu'), findsNothing);
+      expect(find.text('New game'), findsNothing);
+      await tester.tap(find.text('Sounds'));
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      await enterGame(tester);
+      await play(tester, 'e2e4');
+      expect(heard, isEmpty);
+    });
+
+    testWidgets('a double tap does not reach the game', (tester) async {
+      await startApp(tester);
+      await play(tester, 'e2e4');
+      final undoButton = tester.getCenter(find.byTooltip('Undo'));
+      await restartApp(tester, stayInMenu: true);
+      await tester.tap(find.text('Continue'));
+      await tester.pump();
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.tapAt(undoButton);
+      }
+      await tester.pumpAndSettle();
+      expect(squareWidget(tester, 'e4').piece, isNotNull);
+    });
+
+    testWidgets('nor does it without animations', (tester) async {
+      await startApp(tester, size: const Size(844, 390));
+      await play(tester, 'e2e4');
+      final undoButton = tester.getCenter(find.byTooltip('Undo'));
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(reduceMotion: true);
+      await restartApp(tester, stayInMenu: true);
+      await tester.tap(find.text('Continue'));
+      await tester.pump();
+      // It is all there at once, but the second tap does nothing.
+      expect(find.text('Black to move'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tapAt(undoButton);
+      await tester.pumpAndSettle();
+      expect(squareWidget(tester, 'e4').piece, isNotNull);
+      await tester.tapAt(undoButton);
+      await tester.pumpAndSettle();
+      expect(squareWidget(tester, 'e4').piece, isNull);
+    });
+
+    testWidgets('does not change while it fades out', (tester) async {
+      await startApp(tester);
+      await play(tester, whiteWins);
+      await restartApp(tester, stayInMenu: true);
+      await tester.tap(find.text('New game'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(find.text('Last game'), findsOneWidget);
+      expect(find.text('Play'), findsNothing);
+      await tester.pumpAndSettle();
+      expect(find.text('Last game'), findsNothing);
+    });
+
+    testWidgets('the screen reader does not find the hidden board', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await startApp(tester, stayInMenu: true);
+      expect(find.semantics.byLabel('e2, white pawn'), findsNothing);
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      await enterGame(tester);
+      expect(find.semantics.byLabel('e2, white pawn'), findsOne);
+      semantics.dispose();
+    });
+
+    for (final (size, textScale) in [
+      (const Size(320, 568), 3.0),
+      (const Size(390, 844), 1.0),
+      (const Size(568, 320), 3.0),
+      (const Size(844, 390), 1.0),
+      (const Size(1440, 900), 1.0),
+    ]) {
+      testWidgets('fits ${size.width}x${size.height}, text x$textScale', (
+        tester,
+      ) async {
+        await startApp(tester);
+        await play(tester, 'e2e4');
+        await startApp(
+          tester,
+          size: size,
+          textScale: textScale,
+          stayInMenu: true,
+        );
+        for (final label in ['Continue', 'New game', 'Settings']) {
+          await tester.ensureVisible(find.text(label));
+          await tester.pumpAndSettle();
+          expect(find.text(label).hitTestable(), findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 }

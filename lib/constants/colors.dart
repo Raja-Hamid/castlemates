@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 /// The two glazes of the app icon, and the clay between them.
 class CustomColors {
   static const Color cream = Color(0xFFFFEBCF);
+
+  /// For what lies on cream without being a button.
+  static const Color creamShade = Color(0xFFF8D9B2);
   static const Color persimmon = Color(0xFFE94B25);
   static const Color aubergine = Color(0xFF451539);
 
@@ -19,6 +22,22 @@ class CustomColors {
   static const Color selected = Color(0xFFEE9F1E);
   static const Color lastMove = Color(0xFFE5A83C);
   static const Color check = Color(0xFFD0103A);
+
+  /// The country around the board, by day for White and by night for Black.
+  static const Color daySky = Color(0xFFD93A17);
+  static const Color dayHaze = Color(0xFFFFA45C);
+  static const Color dayGround = Color(0xFFDD4722);
+  static const Color dayLeaves = Color(0xFF9C2418);
+  static const Color sun = Color(0xFFFFD48A);
+  static const Color nightSky = Color(0xFF220A26);
+  static const Color nightHaze = Color(0xFF93345F);
+  static const Color nightGround = Color(0xFF47163B);
+  static const Color nightLeaves = Color(0xFF260A24);
+  static const Color lamp = Color(0xFFFFB347);
+  static const Color roof = Color(0xFF7A2350);
+
+  /// Behind text that lies over the country.
+  static Color sky({required bool isDay}) => isDay ? daySky : nightSky;
 
   /// The room takes the colour of whoever is playing, or has won.
   static Color room({required bool isWhites}) =>
