@@ -1,35 +1,74 @@
+<div align="center">
+
+<img src="docs/media/icon.webp" width="112" alt="Castlemates app icon">
+
 # Castlemates
 
-Chess for two people sharing one phone. Make your move, watch the board turn, and hand it over.
+**Chess for two people sharing one phone.**
 
-There is no account, no internet connection and no computer opponent.
+Make your move, watch the 3D board turn, and hand the phone over. Castlemates is for two friends in the same room, on iPhone and Android, with no account, no internet connection and no computer opponent.
 
-<p align="center">
-  <img src="docs/screenshots/play.webp" width="300" alt="The camera rises from the main menu to the board. White and Black take turns; each time, the board turns round and day changes to night.">
-</p>
+![Flutter 3.50.4](https://img.shields.io/badge/Flutter-3.50.4-02569B?style=flat&logo=flutter&logoColor=white)
+![Platforms: iOS and Android](https://img.shields.io/badge/Platforms-iOS%20%7C%20Android-444?style=flat)
+![3D: flutter_scene](https://img.shields.io/badge/3D-flutter__scene-E94B25?style=flat)
+![Rules: pure Dart](https://img.shields.io/badge/Rules-pure%20Dart-451539?style=flat)
 
-## What it does
+<img src="docs/media/demo.webp" width="300" alt="The camera rises from the main menu to the board. White and Black take turns, and each time the board turns round and day changes to night. White wins by checkmate, and the players switch to the flat board.">
 
-- **Day and night.** The board stands in a landscape of hills, with a castle for each player. White plays by day and Black by night, so a glance tells you whose turn it is.
-- **Every rule.** Castling, en passant, promotion, check, checkmate and stalemate, plus draws by threefold repetition, the 50-move rule and too few pieces to win.
-- **Help when you want it.** Tap a piece to see where it can go. The last move stays marked, and you can take moves back.
-- **Your game waits for you.** Close the app halfway and continue later.
-- **3D or flat.** Prefer the classic symbols? Switch to the flat board. You can also stop the board from turning, or turn the sounds off.
-- **Accessible.** Squares and pieces are labelled for screen readers, and the app follows the phone's reduced-motion setting.
+[Watch the full-quality video](docs/media/demo.mp4)
+
+</div>
 
 ## Screenshots
 
 | Main menu | White plays by day | Black plays by night |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/menu_day.webp" width="240" alt="Main menu by day: the board among orange hills, with Play and Settings"> | <img src="docs/screenshots/game_day.webp" width="240" alt="White to move, with dots showing where the chosen bishop can go"> | <img src="docs/screenshots/game_night.webp" width="240" alt="Black to move at night, seen from Black's side"> |
+| <img src="docs/media/menu-day.webp" width="200" alt="Main menu by day: the board among orange hills, with Play and Settings"> | <img src="docs/media/game-day.webp" width="200" alt="White to move, with dots showing where the chosen bishop can go"> | <img src="docs/media/game-night.webp" width="200" alt="Black to move at night, seen from Black's side"> |
 
 | Continue a game | Checkmate | Flat board |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/menu_night.webp" width="240" alt="Main menu at night, with Continue, New game and Settings"> | <img src="docs/screenshots/mate.webp" width="240" alt="White wins: the black king has fallen over"> | <img src="docs/screenshots/flat.webp" width="240" alt="The same game on the flat board, with classic chess symbols"> |
+| <img src="docs/media/menu-night.webp" width="200" alt="Main menu at night, with Continue, New game and Settings"> | <img src="docs/media/checkmate.webp" width="200" alt="White wins: the black king has fallen over"> | <img src="docs/media/flat-board.webp" width="200" alt="The same game on the flat board, with classic chess symbols"> |
 
-## Run it
+The screenshots and video were taken on an iPhone simulator.
 
-You need [Flutter](https://docs.flutter.dev/get-started/install). The app is developed with version 3.50.4.
+## Features
+
+- **Day and night.** The board stands in a landscape of hills, with a castle for each player. White plays by day and Black by night, so a glance tells you whose turn it is.
+- **Every rule.** Castling, en passant, promotion, check, checkmate and stalemate, plus draws by threefold repetition, the 50-move rule and too few pieces to win.
+- **Move hints.** Tap a piece to see where it can go. The last move stays marked.
+- **Undo.** Take back one move at a time, even after checkmate.
+- **Saved game.** Close the app halfway and continue later.
+- **3D or flat.** Switch to a flat board with the classic symbols whenever you like. You can also stop the board from turning, or turn the sounds off.
+- **Accessible.** Squares and pieces are labelled for screen readers, and the app follows the phone's reduced-motion setting.
+
+## How it works
+
+**Rules.** `ChessGame` is plain Dart with no Flutter imports, and is the only place that knows the rules. It first lists how each piece can move, then drops the moves that would leave the player's own king attacked. Undo and saving both work from the list of moves: the game is replayed from the start, so nothing else has to be stored.
+
+**3D board.** The scene is given a position, compares it with where the pieces stand, and moves each one to its place. Moves, captures, castling, undo and new games therefore share the same animation code. Frames are drawn only while something moves, to save battery.
+
+**Flat board.** The 3D scene needs Flutter GPU. Where that is missing, the app draws the flat board instead.
+
+## Tech stack
+
+| Part | What it uses |
+| --- | --- |
+| App | Flutter and Dart, with `setState` for the interface state |
+| 3D scene | [flutter_scene](https://pub.dev/packages/flutter_scene) 0.25.1 on Flutter GPU |
+| Flat board | Flutter widgets, with [flutter_svg](https://pub.dev/packages/flutter_svg) for the symbols |
+| Sound | [audioplayers](https://pub.dev/packages/audioplayers) |
+| Storage | [shared_preferences](https://pub.dev/packages/shared_preferences), on the device only |
+| 3D pieces and sounds | Generated by Python scripts with NumPy, SciPy and scikit-image |
+
+## Getting started
+
+### Requirements
+
+- [Flutter](https://docs.flutter.dev/get-started/install). The app is developed with version 3.50.4 and needs Dart 3.13 or later.
+- For iPhone: a Mac with Xcode, and iOS 15 or later.
+- For Android: the Android SDK, and a device or emulator.
+
+### Run it
 
 ```sh
 git clone https://github.com/Raja-Hamid/castlemates.git
@@ -40,26 +79,45 @@ flutter run
 
 The first build takes several minutes and prints nothing while it prepares the 3D engine.
 
-Castlemates is made for iPhone and Android. The folders for web, macOS, Windows and Linux are there, but those versions have not been tested.
+### Rebuilding the pieces and sounds
 
-## How it is built
+The generated files are already in `assets/`, so this is only needed after changing a script in `tool/`.
 
-| Folder | What is in it |
+```sh
+python3 -m venv .venv
+.venv/bin/pip install numpy scipy scikit-image
+.venv/bin/python tool/sculpt_pieces.py
+.venv/bin/python tool/make_sounds.py
+```
+
+## Project structure
+
+| Folder | Contents |
 | --- | --- |
 | `lib/game/` | The rules of chess, in plain Dart without Flutter |
-| `lib/scene/` | The 3D board, pieces, landscape and camera, drawn with [flutter_scene](https://pub.dev/packages/flutter_scene) |
+| `lib/scene/` | The 3D board, pieces, landscape and camera |
 | `lib/ui/` | The screen, menus, flat board and texts |
 | `lib/sound/`, `lib/storage/` | Sounds, saved games and settings |
+| `assets/` | The 3D pieces, sounds, symbols and typeface |
+| `branding/` | The source drawing of the app icon |
 | `tool/` | Python scripts that make the 3D pieces and the sounds |
+| `test/` | Tests of the rules, the camera, the texts and the whole app |
+| `docs/` | README media |
 
-Check your changes with:
+## Tests
 
 ```sh
 flutter analyze
 flutter test
 ```
 
-The tests compare the number of possible moves with published figures, and play whole games by tapping the real app. They use the flat board, because Flutter's tests cannot draw the 3D one.
+The tests compare the number of possible moves with [published figures](https://www.chessprogramming.org/Perft_Results), and play whole games by tapping the real app. They use the flat board, because Flutter's tests cannot draw the 3D one.
+
+## Notes
+
+- The folders for web, macOS, Windows and Linux are there, but those versions have not been tested.
+- Draws by threefold repetition and the 50-move rule end the game at once. In a tournament, a player would have to claim them.
+- Android release builds are signed with the debug keys. Add your own signing configuration before publishing.
 
 ## Credits
 
